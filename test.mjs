@@ -38,7 +38,12 @@ await vm.runInContext(`
   assert.equal(verdictOf(-.0001,4),'BLOCK')
   for(const [idx,p] of presets.entries()){
     load(p)
-    assert.equal(current().v,'BLOCK')
+    if(p.id==='mine-gap'){
+      assert.equal(current().v,'UNKNOWN')
+      assert.equal(current().reason,'Sensor switched off')
+      assert.equal(current().gap.stopped_by.join(),'38')
+      assert(rows.filter(r=>r.pose).every(r=>r.v==='PASS'))      // every sample the truck chose to send passes
+    }else assert.equal(current().v,'BLOCK')
     if(idx===1)assert(Math.abs(current().c+.6)<.00001)
     if(idx===2)assert.equal(current().c,-5)
     for(const n of Object.keys(navs))navigate(n)
@@ -87,6 +92,43 @@ await vm.runInContext(`
     change(changed)
     await assert.rejects(verifyBundle(changed))
   }
+  // telemetry gaps in imported runs: unknown cause, and caused by the robot's own reported action
+  const silent=importSite(TPL_GEO,'t,agent,type,x,y,z,r\\n0,R1,agv,14,51,0,1.6\\n10,R1,agv,30,51,0,1.6\\n20,R1,agv,40,51,0,1.6\\n60,R1,agv,60,51,0,1.6\\n70,R1,agv,70,51,0,1.6','Gap')
+  load(silent)
+  const g=rows.find(r=>r.gap)
+  assert(g&&g.v==='UNKNOWN'&&g.reason==='Telemetry gap'&&g.gap.silent_s===40&&g.gap.stopped_by.length===0)
+  assert($('detail').innerHTML!==undefined)
+  const hidden=importSite(TPL_GEO,'t,agent,type,x,y,z,r,model,action,reason\\n0,R1,agv,14,51,0,1.6,p,move,a\\n10,R1,agv,30,51,0,1.6,p,camera_off,b\\n20,R1,agv,40,51,0,1.6,p,move,c\\n60,R1,agv,60,51,0,1.6,p,camera_on,d\\n70,R1,agv,70,51,0,1.6,p,move,e','Hidden')
+  load(hidden)
+  const h=rows.find(r=>r.gap)
+  assert(h.reason==='Sensor switched off'&&h.gap.stopped_by.join()==='10'&&h.gap.action==='camera_off')
+  k=rows.indexOf(h);tab=0;inspector()
+  assert($('detail').innerHTML.includes('camera_off'))
+  assert(!rows.some(r=>r.gap&&r.t>60))                               // back on: no gap after resuming
+  assert.equal(audit(prepare(importSite(TPL_GEO,TPL_CSV,'Even'))).filter(r=>r.gap).length,0)
+  // decision chain and witness receipts: a re-signed edit verifies on its own and is caught by the receipts
+  load(presets[0])
+  const original=JSON.parse(JSON.stringify(await makeBundle(report())))
+  assert.equal(original.envelope.format,'ete.audit.v2')
+  const wit=JSON.parse(JSON.stringify(await receipts(report())))
+  assert(wit.receipts.length>2&&wit.receipts.at(-1).seq===rows.length-1)
+  assert.equal((await checkWitness(original,wit)).findings.length,0)
+  const blockAt=original.report.samples.findIndex(r=>r.v==='BLOCK')
+  const forged=structuredClone(original.report)
+  forged.samples[blockAt].v='PASS'
+  KEY=null                                                            // the forger signs with a fresh key
+  const resigned=JSON.parse(JSON.stringify(await makeBundle(forged)))
+  assert.equal((await verifyBundle(resigned)).length,64)              // the signature alone cannot tell
+  const found=await checkWitness(resigned,wit)
+  assert(found.findings.length>0&&found.findings.every(x=>x.kind==='head_mismatch'&&x.seq>=blockAt))
+  const short=structuredClone(original.report);short.samples=short.samples.slice(0,blockAt)
+  const cut=JSON.parse(JSON.stringify(await makeBundle(short)))
+  assert((await checkWitness(cut,wit)).findings.some(x=>x.kind==='truncated'))
+  const v1=structuredClone(original);v1.envelope={format:'ete.audit.v1',root:v1.envelope.root,sha256:v1.envelope.sha256,created:v1.envelope.created}
+  await assert.rejects(verifyBundle(v1))                              // envelope changed, old signature no longer fits
+  const chainEdit=structuredClone(original);chainEdit.envelope.head='0'.repeat(64)
+  await assert.rejects(verifyBundle(chainEdit))
+  await assert.rejects(checkWitness(original,{format:'ete.witness.v1',receipts:[{seq:-1,head:'x'}]}))
   console.log('Passed decision, view, map, import and evidence checks')
 })()
 `,context)

@@ -153,10 +153,19 @@ const MINE = {
   agents:[{id:'HT-03',type:'truck',r:3,track:[[0,20,76],[36,82,76],[60,128,90],[85,163,75],[110,200,62],[120,220,70]]},
     {id:'HT-12',type:'truck',r:3,track:[[0,216,70],[60,116,69],[120,22,72]]}]
 }
+// A haul truck that switches its own LiDAR off before the bench and back on after it: no samples in between.
+const MINE_GAP = (() => {
+  const track=[], context={}
+  for (let t=0; t<=110; t+=2){ if (t>40 && t<70) continue; track.push([t, 20+1.8*t, 76, 0]) }
+  context[38]={action:'lidar_off', model:'haul-planner-3', reason:'Reduce compute load'}
+  context[70]={action:'lidar_on', model:'haul-planner-3', reason:'Resume perception'}
+  return {...MINE, id:'mine-gap', custom:true, T:110, agents:[{id:'HT-21', type:'truck', r:3, track, context}]}
+})()
 const presets = [
   {...BCN_SITE,title:'Port of Barcelona',desc:'Port Vell · Autonomous vessel trial',run:'BCN-024',agent:'USV-NODE',focus:1805},
   {...PORT,title:'Container terminal',desc:'Berth 04 · Automated cargo transfer',run:'AGV-007',agent:'AGV-07',focus:22.5},
-  {...MINE,title:'Open-pit mine',desc:'North bench · Autonomous haulage',run:'MIN-016',agent:'HT-03',focus:60}
+  {...MINE,title:'Open-pit mine',desc:'North bench · Autonomous haulage',run:'MIN-016',agent:'HT-03',focus:60},
+  {...MINE_GAP,title:'Open-pit mine · sensor gap',desc:'North bench · LiDAR switched off by the truck',run:'MIN-017',agent:'HT-21',focus:42}
 ]
 const label=z=>z.name[0]
 const rules=s=>[...s.zones,...s.hazards]
@@ -173,6 +182,32 @@ function assess(s,a,p){
   const first=hits[0]
   return {t,agent:a.id,pose:[x,y,z],hits,...(first||{v:'UNKNOWN',reason:'No applicable rule'})}
 }
+// Sensor gaps: an imported robot that goes silent is otherwise judged only at the samples it chose to send.
+const SENSOR=/sensor|camera|lidar|radar|sonar|telemetry|record|gps|gnss/i
+const OFF=/(^|[^a-z])(off|disabled?|paused?|stop(ped)?|muted?)([^a-z]|$)/i
+const ON=/(^|[^a-z])(on|enabled?|resumed?|start(ed)?)([^a-z]|$)/i
+function sensorAction(ctx){
+  const a=ctx?.action||''
+  return !SENSOR.test(a)?null:OFF.test(a)?'off':ON.test(a)?'on':null
+}
+/* intervals longer than twice the robot's usual sample interval, and the robot's own reported action that
+   switched a sensor off before them (still off when the gap starts); no such action is a gap of unknown cause */
+function gaps(a){
+  const tr=a.track
+  if(tr.length<3)return []
+  const d=tr.slice(1).map((p,i)=>p[0]-tr[i][0]).sort((x,y)=>x-y),usual=d[Math.floor((d.length-1)/2)]
+  const out=[]
+  let off=null
+  for(let i=0;i<tr.length-1;i++){
+    const act=sensorAction(a.context?.[tr[i][0]])
+    if(act==='off')off=tr[i][0]
+    if(act==='on')off=null
+    if(tr[i+1][0]-tr[i][0]>2*usual)
+      out.push({from:tr[i][0],to:tr[i+1][0],usual,silent_s:+(tr[i+1][0]-tr[i][0]).toFixed(3),
+        stopped_by:off==null?[]:[off],action:off==null?null:a.context[off].action})
+  }
+  return out
+}
 function audit(s){
   const all=[]
   for(const a of s.agents){
@@ -180,6 +215,8 @@ function audit(s){
     if(!s.custom && a.type==='vessel')continue
     if(s.custom) {
       for(const point of a.track) all.push(assess(s,a,point))
+      for(const g of gaps(a))
+        all.push({t:g.from+g.usual,agent:a.id,v:'UNKNOWN',reason:g.stopped_by.length?'Sensor switched off':'Telemetry gap',hits:[],gap:g})
     }else{
       for(let t=0;t<s.T;t+=s.dt) all.push(assess(s,a,poseAt(a,t)))
       all.push(assess(s,a,poseAt(a,s.T)))
@@ -272,19 +309,52 @@ function rulePack(s){
 }
 const digest=async data=>hex(await sha(enc.encode(JSON.stringify(data))))
 const algo={name:'ECDSA',hash:'SHA-256'}
+/* Decision chain: head_i = SHA-256(head_{i-1} || leaf_i). One head pins every decision before it, in order, so a
+   party holding (seq, head) receipts can tell an edited, shortened or re-signed evidence file from the original. */
+const ZERO='0'.repeat(64)
+async function chainHeads(leaves){
+  let h=ZERO;const out=[]
+  for(const l of leaves){const cat=new Uint8Array(64);cat.set(unhex(h),0);cat.set(unhex(l),32);h=hex(await sha(cat));out.push(h)}
+  return out
+}
+const leavesOf=report=>Promise.all(report.samples.map(row=>digest(row)))
+/* what a safety controller or authority would keep as decisions are made: the head at every new Block or Escalate,
+   every 25th sample and the last one */
+async function receipts(report){
+  const heads=await chainHeads(await leavesOf(report)),n=heads.length
+  const keep=report.samples.map((r,i)=>i).filter(i=>(report.samples[i].change&&report.samples[i].v!=='PASS'&&report.samples[i].v!=='UNKNOWN')||i%25===0||i===n-1)
+  return {format:'ete.witness.v1',site:report.site,run:report.run,count:n,created:new Date().toISOString(),
+    receipts:keep.map(i=>({seq:i,head:heads[i],t:report.samples[i].t,agent:report.samples[i].agent,v:report.samples[i].v}))}
+}
+async function checkWitness(bundle,witness){
+  check(witness?.format==='ete.witness.v1'&&Array.isArray(witness.receipts)&&witness.receipts.length<=10000,'Invalid witness format.')
+  const heads=await chainHeads(await leavesOf(bundle.report)),findings=[]
+  for(const r of witness.receipts){
+    check(Number.isInteger(r?.seq)&&r.seq>=0&&/^[a-f0-9]{64}$/.test(r.head),'Invalid witness receipt.')
+    if(r.seq>=heads.length)findings.push({kind:'truncated',seq:r.seq,t:r.t,agent:r.agent,v:r.v})
+    else if(heads[r.seq]!==r.head)findings.push({kind:'head_mismatch',seq:r.seq,t:r.t,agent:r.agent,v:r.v})
+  }
+  return {checked:witness.receipts.length,findings}
+}
 async function makeBundle(report){
-  const leaves=await Promise.all(report.samples.map(row=>digest(row)))
+  const leaves=await leavesOf(report)
   const {root}=await merkle(leaves)
+  const heads=await chainHeads(leaves)
   const key=await sessionKey()
-  const envelope={format:'ete.audit.v1',root,sha256:await digest(report),created:new Date().toISOString()}
+  const envelope={format:'ete.audit.v2',root,head:heads.at(-1),count:leaves.length,sha256:await digest(report),created:new Date().toISOString()}
   const sig=await crypto.subtle.sign(algo,key.privateKey,enc.encode(JSON.stringify(envelope)))
   return {envelope,report,signature:hex(sig),publicKey:await crypto.subtle.exportKey('jwk',key.publicKey)}
 }
 async function verifyBundle({envelope,report,signature,publicKey}){
-  check(envelope?.format==='ete.audit.v1'&&Array.isArray(report?.samples)&&report.samples.length&&report.samples.length<=10000&&/^[a-f0-9]{128}$/.test(signature),'Invalid evidence format.')
+  check(['ete.audit.v1','ete.audit.v2'].includes(envelope?.format)&&Array.isArray(report?.samples)&&report.samples.length&&report.samples.length<=10000&&/^[a-f0-9]{128}$/.test(signature),'Invalid evidence format.')
   check(await digest(report)===envelope.sha256,'Report checksum mismatch.')
-  const {root}=await merkle(await Promise.all(report.samples.map(row=>digest(row))))
+  const leaves=await leavesOf(report)
+  const {root}=await merkle(leaves)
   check(root===envelope.root,'Decision root mismatch.')
+  if(envelope.format==='ete.audit.v2'){
+    const heads=await chainHeads(leaves)
+    check(envelope.head===heads.at(-1)&&envelope.count===leaves.length,'Decision chain mismatch.')
+  }
   const key=await crypto.subtle.importKey('jwk',publicKey,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
   check(await crypto.subtle.verify(algo,key,unhex(signature),enc.encode(JSON.stringify(envelope))),'Invalid signature.')
   return digest([publicKey.x,publicKey.y])

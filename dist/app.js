@@ -164,6 +164,11 @@ function play(){
   raf=requestAnimationFrame(tick)
 }
 function explain(r){
+  if(r.gap){
+    const g=r.gap,agent=esc(r.agent)
+    if(g.stopped_by.length)return ['Sensor switched off by the robot',agent+' reported the action <b>'+esc(g.action)+'</b> at '+time(g.stopped_by[0])+' and then sent no samples for '+g.silent_s+' s. A gap the robot caused itself is evidence of possible concealment, not a fault. Positions between '+time(g.from)+' and '+time(g.to)+' are unknown; the route line drawn across them is not evidence.']
+    return ['Telemetry gap',agent+' sent no samples for '+g.silent_s+' s, more than twice its usual interval of '+g.usual+' s. No reported action explains it, so treat it as a gap of unknown cause. Positions between '+time(g.from)+' and '+time(g.to)+' are unknown.']
+  }
   if(!r.ref)return [r.reason,r.pose?'No rule applies to this robot at the recorded height. Check the policy scope.':'There is no position record for this sample. Review the missing interval before relying on the run.']
   const z=rule(r),name=esc(label(z)),agent=esc(r.agent)
   if(r.v==='BLOCK'){
@@ -318,7 +323,8 @@ function exportMenu(){
     btn('print','<span>Print or save PDF<span class="mini">Verdict changes, sources and review notes</span></span>','file','choice')+
     btn('csv','<span>Audit log · CSV<span class="mini">Every sample with the latest review</span></span>','list','choice')+
     btn('bundle','<span>Signed evidence · JSON<span class="mini">Positions, model fields, rules, decisions and all reviews</span></span>','shield','choice')+
-    '<div class="mini">These files may contain sensitive operational data. A session key signs the JSON. Verify its fingerprint independently.</div><div id="result"></div>')
+    btn('witness','<span>Witness receipts · JSON<span class="mini">Decision-chain heads for a safety controller or authority to keep apart from the evidence</span></span>','clock','choice')+
+    '<div class="mini">These files may contain sensitive operational data. A session key signs the JSON, and anyone can sign an edited copy with a new key. Give the witness receipts to a separate party: they pin the decision chain.</div><div id="result"></div>')
 }
 function fileFindings(report){
   const tally={PASS:0,BLOCK:0,ESCALATE:0,UNKNOWN:0}
@@ -340,17 +346,26 @@ function fileFindings(report){
     (findings.length>100?'<p>Showing the first 100 transitions.</p>':'')+'</details>'
 }
 function evidence(){
-  html('other','<section class="card"><h2>Run evidence</h2><p>'+esc(s.run)+' · v'+version()+' · '+rows.length+' samples · '+historyLog.length+' reviews</p>'+stats()+'<div class="well">'+scope+'</div>'+btn('export','Export report','download','primary')+'</section><section class="card"><h2>Verify an evidence file</h2><p>Check its SHA-256 digest, decision Merkle root and P-256 signature locally. Compare the key fingerprint with the one recorded at export. An embedded key alone cannot establish identity or telemetry accuracy.</p><input id="verify" type="file" accept=".json" aria-label="Select evidence JSON"><div id="result" aria-live="polite"></div></section>')
-  $('verify').onchange=async e=>{
-    const f=e.target.files[0];if(!f)return
+  html('other','<section class="card"><h2>Run evidence</h2><p>'+esc(s.run)+' · v'+version()+' · '+rows.length+' samples · '+historyLog.length+' reviews</p>'+stats()+'<div class="well">'+scope+'</div>'+btn('export','Export report','download','primary')+'</section><section class="card"><h2>Verify an evidence file</h2><p>Check its SHA-256 digest, decision Merkle root, decision chain and P-256 signature locally. A key made in a browser proves only that the file is unchanged since someone signed it: anyone can edit an export and sign it again with a new key. Witness receipts held by another party, such as a safety controller, port authority or reviewer, pin the decision chain. An edited, shortened or re-signed file no longer matches them.</p><label>Evidence file<input id="verify" type="file" accept=".json" aria-label="Select evidence JSON"></label><label>Witness receipts (optional)<input id="witness" type="file" accept=".json" aria-label="Select witness receipts JSON"></label><div id="result" aria-live="polite"></div></section>')
+  const run=async()=>{
+    const f=$('verify').files?.[0],w=$('witness').files?.[0]
+    if(!f)return
     const box=$('result')
     try{
-      check(f.size<50000000,'File exceeds 50 MB.')
+      check(f.size<50000000&&(!w||w.size<50000000),'File exceeds 50 MB.')
       const bundle=JSON.parse(await f.text())
       const finger=await verifyBundle(bundle)
-      box.innerHTML='<div class="well ok">Signature and checksums match · '+bundle.report.samples.length+' samples<div class="mini">Key fingerprint</div><div class="mono">'+finger+'</div></div>'+fileFindings(bundle.report)
+      let pinned='<p class="mini">No witness receipts given: the file is consistent with itself, which a re-signed copy also is.</p>'
+      if(w){
+        const {checked,findings}=await checkWitness(bundle,JSON.parse(await w.text()))
+        pinned=findings.length
+          ?'<div class="well"><p class="error">'+findings.length+' of '+checked+' witness receipts contradict this file. It was edited, shortened or replaced after the receipts were issued.</p>'+findings.slice(0,50).map(x=>'<div class="check">'+(x.kind==='truncated'?'Missing decision':'Different decision chain')+' · #'+x.seq+' · '+time(x.t)+' · '+esc(x.agent)+'<strong>'+esc(x.v)+'</strong></div>').join('')+'</div>'
+          :'<div class="well ok">All '+checked+' witness receipts match the decision chain'+(bundle.envelope.format==='ete.audit.v1'?' (version 1 file: chain rebuilt from its samples)':'')+'.</div>'
+      }
+      box.innerHTML='<div class="well ok">Signature and checksums match · '+bundle.report.samples.length+' samples<div class="mini">Key fingerprint</div><div class="mono">'+finger+'</div></div>'+pinned+fileFindings(bundle.report)
     }catch(error){box.innerHTML='<p class="error">Verification failed. '+esc(error.message)+'</p>'}
   }
+  $('verify').onchange=run;$('witness').onchange=run
 }
 function importMenu(){
   modal('Import a run','<p>Use a shared local coordinate system in metres. Files stay in this tab. Export your work before reloading or closing the page.</p><div class="btns">'+btn('example-zones','GeoJSON template','download')+btn('example-csv','CSV template','download')+'</div><form id="importForm"><label>Run name<input id="name" required value="Site audit" maxlength="70"></label><label>Policy zones · GeoJSON<input type="file" id="geo" accept=".geojson,.json" required></label><label>Robot samples · CSV<input type="file" id="csv" accept=".csv" required></label><div class="mini">Single-ring polygons. CSV needs t (seconds), agent, type, x, y, z and r (radius). Optional model, action and reason fields appear in AI trace. No quoted fields or embedded commas.</div><div id="error" class="error" role="alert"></div><button class="primary">Run audit</button></form>')
@@ -383,6 +398,15 @@ const actions={
   print:printReport,csv:exportCsv,pack(){save(s.id+'-rules.json',rulePack(s))},
   'example-zones'(){save('zones.geojson',TPL_GEO)},
   'example-csv'(){save('samples.csv',TPL_CSV,'text/csv')},
+  async witness(){
+    const result=$('result')
+    try{
+      check(globalThis.crypto?.subtle,'Hashing needs a secure browser context.')
+      const w=await receipts(report())
+      save(s.id+'-witness.json',w)
+      result.innerHTML='<div class="well"><b>'+w.receipts.length+' receipts saved</b><div class="mini">Hand them to the party that will check this run later. They hold hashes only, no positions.</div></div>'
+    }catch(error){result.textContent=error.message}
+  },
   async bundle(){
     const result=$('result'),name=s.id
     try{
