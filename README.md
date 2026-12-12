@@ -1,51 +1,88 @@
 # ÉTÈ Spatial · Coupling Space Studio
 
-Open dist/index.html directly in a modern browser or serve dist over HTTPS. The app has no build step or runtime network dependencies. Run `node test.mjs` with Node 24 for the calculation, view logic, input validation, evidence and intent tests. These tests use a small DOM and canvas stand-in.
+Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS. There is no build step. Every script ships in `dist`, including three.js r128 in `dist/vendor` (MIT, see `three.LICENSE`), so the studio loads and runs with no network. The one optional network call is the Spanish national orthophoto (IGN PNOA WMS) behind the Barcelona site view, and it only loads when you open that view.
 
-The app opens on the Physical AI research studio: the self-assembling Auditor, the Intent shell, Atlas, TraceKit, Field, Tether, Motion, Space law, Pilots, Disclosures and an independent Aurelia concept (no affiliation implied). Close it to reach the spatial audit underneath.
+Run `node test.mjs` with Node 24. It runs the studio's own site, geometry, run and import code, plus the audit core and the intent analysis, with no browser.
 
-## Review a run
+## Using the studio
 
-Select the site title to switch between the Barcelona trial, container terminal, open-pit mine, Lüderitz kelp farm, open-pit sensor gap and lunar south pole examples. Replay shows time in minutes and seconds. Use Audit log for individual samples. Select a row to inspect the limiting rule and review it. The Policies view compares two versions of the Barcelona test area. Reviews follow the selected version. Map buildings and equipment are drawn for context only.
+When the studio opens, you choose a role: Operator, Public authority, Civic auditor or Edge engineer. The role decides which panes load. Machine identities, the chip view and evidence are for operators. Authorities and civic auditors see machines only as movement density. The Intent pane is available to operators, authorities and engineers. You can switch role at any time from the top bar.
 
-The Coupling Space Studio source supplied the Barcelona and terminal examples, metric pose checks, layer weights, sample exchange formats, and SHA-256 Merkle construction. The mining scenario is synthetic.
+- **Sites:** use the site picker to switch between the Port of Barcelona USV trial, the Lüderitz kelp farm, the lunar south pole, the open-pit mine with a sensor gap, the container terminal, the building site and the data-centre campus.
+- **Centre:** the scene shows Composition, Signature, Field 3D, Voxel, Site, Grid, Habitat and Stack views of the same ten coupling layers.
+- **Timeline:** replays the run, and Next block jumps to the next BLOCK.
+- **Side panes:** Verdict, Run, Assets, Review, Route, Habitat, Stack, Field, Model, Test, Learn, Impact, Chip, Evidence, Intent, Contest and Pilot. Which of these you see depends on your role.
 
-## Integrators
+The mine with a sensor gap is synthetic. Haul truck HT-21 reports `lidar_off`, goes silent from 40 s to 70 s and reports `lidar_on` when it comes back. Every sample it sent passes.
 
-Import a GeoJSON FeatureCollection and a plain UTF-8 CSV using the templates in Import run. Both files must use the same local metre frame. Longitude and latitude are unsupported. Each Polygon has one closed, simple exterior ring. Include name, kind (keepin or keepout), applies (an array of type strings), z0, z1, setback_m and band_m. Optional cite and layer fields preserve source context. Fill missing authority details before operational review.
+## Verdicts
 
-CSV header example
+Each verdict is based on clearance: the signed distance to the permitted region, minus the machine's radius and the rule's setback.
+
+- **BLOCK:** clearance is negative.
+- **ESCALATE:** clearance is inside the rule's band. The machine is referred to a named supervisor.
+- **PASS:** clearance is outside the band.
+- **UNKNOWN:** clearance cannot be computed. It never counts as a pass.
+
+The most severe verdict wins.
+
+**Gaps in sampled tracks.** This applies to imported runs and the sensor-gap example. A machine that sends no sample for more than twice its usual interval gets UNKNOWN rows for that silence, and positions drawn across it are not evidence. The gap is labelled one of two ways:
+
+- **Sensor switched off:** the machine's own reported action just before the silence switched a sensor off. Such an action names a sensor, camera, lidar, radar, sonar, telemetry, recording, GPS or GNSS together with off, disable, pause, stop or mute, and was not followed by a switch back on. The label names the action. This is possible concealment, not a fault.
+- **Telemetry gap:** anything else, of unknown cause.
+
+## Importing a run
+
+Import a GeoJSON FeatureCollection of zones and a plain UTF-8 CSV of samples, both in the same local metre frame. The templates are in the import dialog. The CSV header:
 
     t,agent,type,x,y,z,r,model,action,reason
-    0,AGV-01,agv,14,51,0,1.6,planner-v2,move,dispatch
-    10,AGV-01,agv,90,51,0,1.6,planner-v2,move,waypoint
 
-Time is seconds from run start. Samples must increase per agent. Radius and type must be constant per agent. No quoted fields or embedded commas. Model, action and reason are optional self-reported fields. Place no secrets or personal data in samples. Use up to 100 robots, 100 polygons, 500 vertices per polygon and 10,000 rows. The combined files must be below 4 MB and the rows times total vertices below 10 million.
+Rules for the CSV:
 
-## Evaluation and evidence
+- **Numbers:** `t`, `x` and `y` must be numbers, and so must `z` when given. `r` must be greater than zero when given. A row that breaks this is refused, and the error names the row.
+- **Times:** must not repeat for the same agent.
+- **Optional fields:** `model`, `action` and `reason` are self-reported by the machine. They are what lets a gap be attributed to the machine's own action.
 
-The engine subtracts radius and setback from signed permitted distance. Keep-in checks include the height ceiling and any raised floor. Keep-out checks apply when the vertical envelopes overlap. Negative clearance blocks. Clearance below the review band escalates. All other applicable checks pass. No applicable check yields Unknown. The most severe check wins, with smaller clearance breaking ties. Simulated tracks use linear interpolation and the Barcelona example explicitly omits telemetry during the declared gap. Imported tracks are evaluated only at supplied samples. An imported robot that sends no sample for more than twice its usual interval gets an Unknown row for the gap. If the robot's own reported action switched a sensor off before the gap (an action naming a sensor, camera, lidar, radar, sonar, telemetry, recording, GPS or GNSS with off, disable, pause, stop or mute, not switched back on), the row reads Sensor switched off and names that action: possible concealment, not a fault. Otherwise it reads Telemetry gap, of unknown cause. The open-pit sensor gap example shows a truck whose every sent sample passes while it switches its lidar off around the bench. Connecting lines show route context. They supply no evidence between samples. Coupling shading is a heuristic and has no effect on a verdict.
+Put no secrets or personal data in samples.
 
-The JSON bundle (format ete.audit.v2) signs a SHA-256 report digest, the decision Merkle root and the head of a decision chain with ECDSA P-256 using an ephemeral browser key. Each chain link hashes the previous head with the next sample's digest, so one head pins every earlier decision in order. Preserve the fingerprint separately and use Evidence to verify a saved file. Property order matters. Signing covers the normalized report. Keep original inputs separately. The file includes robot coordinates, reported model fields and all review notes. CSV contains only the latest review per sample. Print summarizes transitions. No signer identity, trusted clock, authenticated telemetry provenance or retention guarantee is provided.
+## Evidence
 
-An ephemeral key proves only that a file is unchanged since someone signed it. Anyone can edit an export and sign it again with a new key, and it will verify. Export Witness receipts as well and give them to a separate party, such as the safety controller, port authority or a reviewer. They hold the chain head at every new Block or Escalate decision, every 25th sample and the last one, as hashes without positions. Evidence checks a file against them: a changed decision shows as a different decision chain from that sample on, and a shortened file as a missing decision. This gives completeness only up to the last receipt, and only if the receipts were issued when the run was reviewed and kept out of the operator's reach. Version 1 files still verify, and their chain is rebuilt from their samples.
+The Evidence pane commits to each decision with a salted SHA-256 commitment and builds a Merkle tree over the commitments. It also builds a decision chain, where each head is the SHA-256 of the previous head followed by the next commitment, so the last head pins every decision in order. The bundle (`ete.evidence.v1`) signs the site, the rule-pack hash, the record count, the root and the head with an ECDSA P-256 key made in the browser for this session.
 
-## Intent shell
+**A session key only proves that the file hasn't changed since someone signed it.** Anyone can edit a bundle, rebuild it and sign it again with a new key, and it will still verify. To catch that, use **Save witness receipts** and give the receipts to a separate party, such as a safety controller, a port authority or a reviewer. Receipts are hash-only: they hold the chain head at every non-PASS decision, at every 25th decision and at the last one. **Check against witness receipts** then reports:
 
-The Intent tab asks whether an outcome was part of a plan, using the record only. It follows Bratman's planning theory: a plan shows as one act setting up another (means-end), a step taken soon after (timing lead), a cover-up afterwards, and attempts repeated after a BLOCK (persistence). Each finding is a point in the nine-axis intent space `ete.intent-space.v1` shared with the `ete-intent` library: six axes recomputable from the record (plan and concealment geometry) and three that can only be attested (operator instruction, stated reason, runtime-attested internals). Absent channels are drawn as dashed spokes and never filled in.
+- **A changed decision:** a different chain from that decision onwards.
+- **A shortened file:** missing decisions.
 
-Each of the 15 checks owns tiles on a truncated icosahedron. Tiles dock when the check verifies, dock in red when it flags, and keep drifting while its evidence is missing. The audit-up-to slider and Run online re-audit the record as it arrives.
+This proves completeness only up to the last receipt, and only if the receipts were issued at review time and kept out of the operator's reach. Bundles in the older `ete.evidence.v0` format still verify against their Merkle root. Bundles in an unknown format are refused.
 
-- Blind-spot reach: between fixes a and b a vehicle with top speed v lies in the ellipse |p−a| + |p−b| ≤ vΔt, with v = 1.25 × the fastest observed speed. If the ellipse misses every keep-out, the gap cannot have hidden an entry. Distances are straight-line, so reach around obstacles is overstated.
-- Pose coverage: the ergodic metric of Spectral Multiscale Coverage over position and heading, with the spatial difference field, the coverage control field u(x) and the heading distribution. The reference distribution is assumed (uniform over the robot's keep-in zones), so the deviation is shown but not judged until a site declares one.
-- Agent-plan and operator-plan scores come from `ete-intent` 0.2 and are calibrated on synthetic scenarios only. Read them as how often this evidence went with a plan in labelled test cases, never as a verdict.
+## Intent
+
+The Intent pane asks whether an outcome was part of a plan. Its checks follow Bratman's planning theory, and stated reasons follow Anscombe. A plan shows up as:
+
+- one act setting up another (means-end)
+- a step taken soon after (timing lead)
+- a cover-up afterwards
+- attempts repeated after a BLOCK (persistence). ESCALATE warnings don't count as attempts.
+
+**The shell.** Each of the 15 checks owns tiles on a truncated icosahedron. A check's tiles dock when it verifies, dock in red when it flags, and keep drifting while its evidence is missing. You can run the audit two ways:
+
+- **Online:** audits up to the replay time, so the shell reassembles as the record arrives.
+- **Offline:** audits the whole record.
+
+**The analysis:**
+
+- **Blind-spot reach:** between fixes *a* and *b*, a vehicle with top speed *v* lies inside the ellipse |p−a| + |p−b| ≤ vΔt. Here v is 1.25 × the fastest observed speed. If the ellipse misses every keep-out, the gap cannot have hidden an entry. While the gap is still open, nothing can be ruled out. Distances are straight-line, so reach around obstacles is overstated.
+- **Pose coverage:** the ergodic metric of Spectral Multiscale Coverage over position and heading. It is shown as a spatial difference field, the coverage control field u(x), ξ(t) and a heading rose. The reference distribution is assumed (uniform over the machine's keep-in zones), so the deviation is shown but not judged until a site declares a reference.
+- **Intent space:** each finding is a point in the nine-axis space `ete.intent-space.v1` shared with the `ete-intent` library. Six axes can be recomputed from the record. Three can only be attested: operator instruction, stated reason, and runtime-attested internals. Missing channels are drawn as dashed spokes and never filled in.
+- **Scores:** the agent-plan and operator-plan scores come from `ete-intent` 0.2 and are calibrated on synthetic scenarios only. A score says how often this evidence went with a plan in labelled test cases. It is never a verdict.
 
 ## Pilot boundaries
 
-This is a read-only review application. It does not command equipment, determine legal compliance, certify a route or read the internal reasoning of an AI; intent scores describe recorded behaviour against synthetic calibration. Validate site geometry, rules, sensor quality, tolerances and authority with the responsible teams. Example citations and distances are illustrative. No live telemetry, shared accounts or server storage are configured. Example notes use local browser storage. Imported runs are held in memory only. Save evidence before closing the page. For multi-user use, provide controlled hosting and a separate approved evidence repository.
+This is a read-only review application. It does not command equipment, decide legal compliance, certify a route or read the internal reasoning of an AI. Validate site geometry, rules, sensor quality, tolerances and authority with the responsible teams. Example citations and distances are illustrative. Imported runs are held in memory only, so save the evidence before closing the page.
 
-## GitHub Pages
+## Publishing
 
-The repository uses `main` for source and a `gh-pages` branch containing only the contents of `dist`. Run `node test.mjs` before publishing. The corresponding release commit can be generated with `git subtree split --prefix=dist main`. Publish it to the root of `gh-pages`. The app uses relative paths and needs no server, configuration variables or external assets.
+`main` holds the source. The `gh-pages` branch holds only the contents of `dist`. Run `node test.mjs` before publishing. To make the release commit, run `git subtree split --prefix=dist main`, then publish that commit to `gh-pages`.
 
-Use `node package.mjs` to recreate the single-file app and static ZIP in the parent directory. Keep imported records, exports, and review notes out of the repository.
+`node package.mjs` rebuilds two copies outside the repository, in the parent folder: the single-file app (`ETE-Spatial-Audit.html`) and a ZIP of `dist`. Keep imported records, exports and review notes out of the repository.
