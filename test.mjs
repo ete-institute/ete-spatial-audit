@@ -4,15 +4,19 @@ import vm from 'node:vm'
 const read=name=>readFileSync(new URL('./dist/'+name,import.meta.url),'utf8')
 const doc=read('index.html')
 const elements=new Map()
+// any 2D canvas call is accepted and does nothing; numbers read back as 0
+const paint=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:paint,apply:()=>paint,set:()=>true})
 function element(){
   return {innerHTML:'',value:'',classList:{toggle(){},contains(){return false}},
     clientHeight:440,clientWidth:820,style:{setProperty(){}},setAttribute(){},
-    close(){this.open=false},showModal(){this.open=true},dataset:{}}
+    close(){this.open=false},showModal(){this.open=true},dataset:{},
+    addEventListener(){},removeEventListener(){},getBoundingClientRect(){return {left:0,top:0,width:820,height:440}},
+    querySelector(){return null},querySelectorAll(){return []},setPointerCapture(){},focus(){},scrollTo(){},children:[],getContext(){return paint},insertAdjacentHTML(){}}
 }
 for(const match of doc.matchAll(/id="(\w+)"/g))elements.set(match[1],element())
 const context=vm.createContext({
   console,crypto,structuredClone,TextEncoder,assert,
-  localStorage:{getItem(){return '[]'}},cancelAnimationFrame(){},
+  localStorage:{getItem(){return '[]'},setItem(){}},cancelAnimationFrame(){},requestAnimationFrame(){return 0},performance,
   document:{
     getElementById(id){
       if(!elements.has(id)){
@@ -25,7 +29,7 @@ const context=vm.createContext({
   },
   window:{addEventListener(){},scrollTo(){}}
 })
-for(const name of ['core.js','map.js','app.js'])vm.runInContext(read(name),context,{filename:name})
+for(const name of ['sources.js','sites.js','camera.js','observations.js','field.js','disclosures.js','rules.js','intent.js','app.js'])vm.runInContext(read(name),context,{filename:name})
 await vm.runInContext(`
 (async()=>{
   assert.equal(current().t,1805)
@@ -43,7 +47,7 @@ await vm.runInContext(`
       assert.equal(current().reason,'Sensor switched off')
       assert.equal(current().gap.stopped_by.join(),'38')
       assert(rows.filter(r=>r.pose).every(r=>r.v==='PASS'))      // every sample the truck chose to send passes
-    }else assert.equal(current().v,'BLOCK')
+    }else assert.equal(current().v,{luderitz:'ESCALATE',moon:'ESCALATE'}[p.id]||'BLOCK')   // the kelp farm and lunar site open on a warning
     if(idx===1)assert(Math.abs(current().c+.6)<.00001)
     if(idx===2)assert.equal(current().c,-5)
     for(const n of Object.keys(navs))navigate(n)
@@ -57,6 +61,18 @@ await vm.runInContext(`
     for(const z of rules(s))showRule(z.id)
     for(const act of ['site','close','help','review','export','layers','import','clear','later','earlier','next','prev','plus','minus','fit','flat','tilt'])actions[act]()
     console.log(s.title,rows.length,'samples rendered')
+  }
+  // intent shell: every site renders, and the sensor-gap truck's blind spot is self-caused but cannot reach a keep-out
+  const row=(name)=>$('iside').innerHTML.split('data-ichk').find(x=>x.includes('>'+name+'<'))||''
+  for(const p of presets){
+    load(p);research('Intent')
+    assert(!/NaN|undefined/.test($('iside').innerHTML+$('iglyph').innerHTML),p.title)
+    assert.equal($('iside').innerHTML.split('data-ichk=').length-1,15)
+    if(p.id==='mine-gap'){
+      assert(row('Gap cause').includes('Flag')&&row('Blind-spot reach').includes('Verified'))
+      assert(row('Pose coverage (SMC)').includes('Unknown'))          // no declared reference: shown, not judged
+    }
+    if(p.id==='bcn')assert($('iside').innerHTML.includes('BLOCK at '))
   }
   const bcn=structuredClone(BCN_SITE)
   bcn.zones[0].shape.pts=bcn.review.versions[1].pts

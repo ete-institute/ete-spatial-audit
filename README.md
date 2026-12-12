@@ -1,12 +1,14 @@
 # ÉTÈ Spatial · Coupling Space Studio
 
-Open dist/index.html directly in a modern browser or serve dist over HTTPS. The app has no build step or runtime network dependencies. Run `node test.mjs` with Node 24 for the calculation, view logic, input validation and evidence tests. These tests use a small DOM stand-in.
+Open dist/index.html directly in a modern browser or serve dist over HTTPS. The app has no build step or runtime network dependencies. Run `node test.mjs` with Node 24 for the calculation, view logic, input validation, evidence and intent tests. These tests use a small DOM and canvas stand-in.
+
+The app opens on the Physical AI research studio: the self-assembling Auditor, the Intent shell, Atlas, TraceKit, Field, Tether, Motion, Space law, Pilots, Disclosures and an independent Aurelia concept (no affiliation implied). Close it to reach the spatial audit underneath.
 
 ## Review a run
 
-Select the site title to switch between the Barcelona trial, container terminal and open-pit example. Replay shows time in minutes and seconds. Use Audit log for individual samples. Select a row to inspect the limiting rule and review it. The Policies view compares two versions of the Barcelona test area. Reviews follow the selected version. Map buildings and equipment are drawn for context only.
+Select the site title to switch between the Barcelona trial, container terminal, open-pit mine, Lüderitz kelp farm, open-pit sensor gap and lunar south pole examples. Replay shows time in minutes and seconds. Use Audit log for individual samples. Select a row to inspect the limiting rule and review it. The Policies view compares two versions of the Barcelona test area. Reviews follow the selected version. Map buildings and equipment are drawn for context only.
 
-The Coupling Space Studio source supplied the Barcelona and terminal examples, metric pose checks, layer weights, sample exchange formats, and SHA-256 Merkle construction. The mining scenario is synthetic. The UI focuses on spatial auditing. The broader research studio, non-industrial examples and other experiments remain in the original file.
+The Coupling Space Studio source supplied the Barcelona and terminal examples, metric pose checks, layer weights, sample exchange formats, and SHA-256 Merkle construction. The mining scenario is synthetic.
 
 ## Integrators
 
@@ -28,9 +30,19 @@ The JSON bundle (format ete.audit.v2) signs a SHA-256 report digest, the decisio
 
 An ephemeral key proves only that a file is unchanged since someone signed it. Anyone can edit an export and sign it again with a new key, and it will verify. Export Witness receipts as well and give them to a separate party, such as the safety controller, port authority or a reviewer. They hold the chain head at every new Block or Escalate decision, every 25th sample and the last one, as hashes without positions. Evidence checks a file against them: a changed decision shows as a different decision chain from that sample on, and a shortened file as a missing decision. This gives completeness only up to the last receipt, and only if the receipts were issued when the run was reviewed and kept out of the operator's reach. Version 1 files still verify, and their chain is rebuilt from their samples.
 
+## Intent shell
+
+The Intent tab asks whether an outcome was part of a plan, using the record only. It follows Bratman's planning theory: a plan shows as one act setting up another (means-end), a step taken soon after (timing lead), a cover-up afterwards, and attempts repeated after a BLOCK (persistence). Each finding is a point in the nine-axis intent space `ete.intent-space.v1` shared with the `ete-intent` library: six axes recomputable from the record (plan and concealment geometry) and three that can only be attested (operator instruction, stated reason, runtime-attested internals). Absent channels are drawn as dashed spokes and never filled in.
+
+Each of the 15 checks owns tiles on a truncated icosahedron. Tiles dock when the check verifies, dock in red when it flags, and keep drifting while its evidence is missing. The audit-up-to slider and Run online re-audit the record as it arrives.
+
+- Blind-spot reach: between fixes a and b a vehicle with top speed v lies in the ellipse |p−a| + |p−b| ≤ vΔt, with v = 1.25 × the fastest observed speed. If the ellipse misses every keep-out, the gap cannot have hidden an entry. Distances are straight-line, so reach around obstacles is overstated.
+- Pose coverage: the ergodic metric of Spectral Multiscale Coverage over position and heading, with the spatial difference field, the coverage control field u(x) and the heading distribution. The reference distribution is assumed (uniform over the robot's keep-in zones), so the deviation is shown but not judged until a site declares one.
+- Agent-plan and operator-plan scores come from `ete-intent` 0.2 and are calibrated on synthetic scenarios only. Read them as how often this evidence went with a plan in labelled test cases, never as a verdict.
+
 ## Pilot boundaries
 
-This is a read-only review application. It does not command equipment, determine legal compliance, certify a route or infer the internal reasoning of an AI. Validate site geometry, rules, sensor quality, tolerances and authority with the responsible teams. Example citations and distances are illustrative. No live telemetry, shared accounts or server storage are configured. Example notes use local browser storage. Imported runs are held in memory only. Save evidence before closing the page. For multi-user use, provide controlled hosting and a separate approved evidence repository.
+This is a read-only review application. It does not command equipment, determine legal compliance, certify a route or read the internal reasoning of an AI; intent scores describe recorded behaviour against synthetic calibration. Validate site geometry, rules, sensor quality, tolerances and authority with the responsible teams. Example citations and distances are illustrative. No live telemetry, shared accounts or server storage are configured. Example notes use local browser storage. Imported runs are held in memory only. Save evidence before closing the page. For multi-user use, provide controlled hosting and a separate approved evidence repository.
 
 ## GitHub Pages
 
