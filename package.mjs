@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {Script} from 'node:vm'
 import assert from 'node:assert/strict'
 const read = name => readFileSync('./dist/' + name, 'utf8')
-const SCRIPTS = ['vendor/three.min.js', 'audit-core.js', 'studio.js', 'intent.js']
+const SCRIPTS = ['vendor/three.min.js', 'audit-core.js', 'basemaps.js', 'studio.js', 'intent.js']
 let app = read('index.html').replace('<link rel="stylesheet" href="app.css">', () => '<style>' + read('app.css') + '</style>')
 for (const n of SCRIPTS){
   const code = read(n)

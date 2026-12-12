@@ -8,10 +8,11 @@ const read = name => readFileSync(new URL('./dist/' + name, import.meta.url), 'u
 const studio = read('studio.js')
 const between = (from, to) => { const a = studio.indexOf(from), b = studio.indexOf(to, a); assert(a >= 0 && b > a, 'missing ' + from); return studio.slice(a, b) }
 const upTo = (from, endLine) => { const a = studio.indexOf(from); assert(a >= 0, 'missing ' + from); const b = studio.indexOf(endLine, a); return studio.slice(a, b + endLine.length) }
-const context = vm.createContext({console, crypto, TextEncoder, assert, structuredClone, performance})
+const context = vm.createContext({console, crypto, TextEncoder, TextDecoder, assert, structuredClone, performance})
 vm.runInContext(read('audit-core.js'), context, {filename: 'audit-core.js'})
+vm.runInContext(read('basemaps.js'), context, {filename: 'basemaps.js'})
 vm.runInContext(studio.slice(0, studio.indexOf('/* kernel time')), context, {filename: 'studio.js (sites, geometry, run)'})
-vm.runInContext(upTo('function prepare(site){', '  return site; }'), context, {filename: 'studio.js (prepare)'})
+vm.runInContext(upTo('function basemapOf(site){', '  return site; }'), context, {filename: 'studio.js (prepare)'})
 vm.runInContext(between('const TPL_GEO', 'function situations') , context, {filename: 'studio.js (import)'})
 vm.runInContext(studio.slice(studio.indexOf('const fmtT ='), studio.indexOf('\n', studio.indexOf('const fmtT ='))) + '\nvar S = {site:null, run:null, t:0};', context)
 vm.runInContext(read('intent.js'), context, {filename: 'intent.js'})
@@ -87,5 +88,50 @@ await vm.runInContext(`(async () => {
   assert(pa.harm && pa.harm.kind === 'block' && pa.sa.p > 0 && pa.sa.p < 1 && pa.sa.band[0] <= pa.sa.p && pa.sa.p <= pa.sa.band[1])
   assert.equal(pa.checks.length, 15)
   assert(pa.checks.every(c => ['Verified','Flag','Unknown'].includes(c.status) && !/NaN|undefined/.test(c.finding)))
-  console.log('Passed fail-safe, site, gap, import, chain, witness, reach and intent checks')
+  // projections: against pyproj (PROJ 9) to the millimetre, forward and back
+  const near = (a, b, tol) => assert(Math.abs(a[0]-b[0]) < tol && Math.abs(a[1]-b[1]) < tol, JSON.stringify([a, b]))
+  near(ETE_AUDIT.utmFwd(2.17, 41.37, 31, false), [430587.233, 4580164.194], 0.002)
+  near(ETE_AUDIT.utmFwd(15.138928, -26.643625, 33, true), [513826.960, 7053028.054], 0.002)
+  near(ETE_AUDIT.utmFwd(179.5, -60.25, 60, true), [638368.506, 3318124.867], 0.002)
+  near(ETE_AUDIT.utmInv(300000, 3300000, 60, true), [173.370658326, -60.386806781], 1e-8)
+  near(ETE_AUDIT.utmInv(...ETE_AUDIT.utmFwd(2.2, 41.4, 31, false), 31, false), [2.2, 41.4], 1e-9)
+  near(ETE_AUDIT.mercInv(...ETE_AUDIT.mercFwd(2.177789, 41.371279)), [2.177789, 41.371279], 1e-9)
+  assert.equal(ETE_AUDIT.parseCRS('urn:ogc:def:crs:EPSG::25831').code, 'EPSG:25831')
+  assert.equal(ETE_AUDIT.parseCRS('urn:ogc:def:crs:OGC:1.3:CRS84').kind, 'lonlat')
+  assert.equal(ETE_AUDIT.parseCRS('EPSG:2154'), null)
+
+  // the three real sites carry their coordinate system; the synthetic ones carry none
+  const bcn = prepare(structuredClone(SITES.find(s => s.id === 'bcn')))
+  assert.equal(bcn.geo.crs, 'EPSG:25831'); assert.deepEqual(bcn.geo.origin, [431240, 4580300])
+  near(ETE_AUDIT.toLonLat(bcn.geo, 0, 0), BASEMAPS.bcn.originLatLon.slice().reverse(), 1e-6)
+  assert.equal(prepare(structuredClone(SITES.find(s => s.id === 'luderitz'))).geo.crs, 'EPSG:32733')
+  assert(/stere/.test(prepare(structuredClone(SITES.find(s => s.id === 'moon'))).geo.crs))
+  assert.equal(prepare(structuredClone(SITES.find(s => s.id === 'port'))).geo, null)
+  for (const id of ['bcn', 'luderitz', 'moon']){ const b = BASEMAPS[id]; assert(b.img.startsWith("data:image/jpeg;base64,") && b.attr[0].length > 20)
+    const s = SITES.find(x => x.id === id); assert(b.bounds[0] <= s.extent[0] && b.bounds[1] <= s.extent[1] && b.bounds[2] >= s.extent[2] && b.bounds[3] >= s.extent[3], id + ': map must cover the site') }
+  // Barcelona on the real basin: the USV blocks only on the leg cut toward the fairway, and stays in the water
+  const brun = runSite(bcn), usvRows = brun.rows['USV-NODE'], blocks = usvRows.filter(r => r.worst.v === 'BLOCK')
+  assert(blocks.length > 0 && blocks.every(r => r.pose[1] > 380), 'blocks only at the cut: ' + blocks.map(r => r.pose[1]).join(','))
+  assert(usvRows.some(r => r.worst.v === 'ESCALATE' && r.worst.ref === 'berthA'), 'top lane ends escalate on berth A')
+
+  // import in longitude/latitude: projected to UTM 31N with a round origin, and the record keeps the system
+  const llGeo = {type:'FeatureCollection', features:[{type:'Feature', properties:{name:'Box', kind:'keepin', applies:['agv']}, geometry:{type:'Polygon', coordinates:[[[2.1700,41.3700],[2.1720,41.3700],[2.1720,41.3715],[2.1700,41.3715],[2.1700,41.3700]]]}}]}
+  const ll = prepare(siteFromImport(llGeo, 't,agent,type,lon,lat\\n0,A,agv,2.1705,41.3705\\n10,A,agv,2.1715,41.3710'))
+  assert.equal(ll.geo.crs, 'EPSG:32631'); assert.equal(ll.geo.how, 'auto');
+  assert(Math.abs(ETE_AUDIT.convergence(bcn.geo) - BASEMAPS.bcn.convergence) < 0.002 && Math.abs(ll.geo.convergence - 0.55) < 0.05); assert(ll.geo.origin.every(v => v % 10 === 0))
+  const corner = ETE_AUDIT.utmFwd(2.17, 41.37, 31, false), z0 = ll.zones[0].shape.pts[0]
+  near([z0[0] + ll.geo.origin[0], z0[1] + ll.geo.origin[1]], corner, 0.001)
+  const wd = Math.hypot(ll.zones[0].shape.pts[1][0] - z0[0], ll.zones[0].shape.pts[1][1] - z0[1])
+  assert(Math.abs(wd - 167.1) < 0.5, 'width of 0.002° of longitude at 41.37° N is about 167 m: ' + wd)
+  // a file in local metres is recognised (read as degrees it would span thousands of km), or can be declared
+  assert.equal(prepare(siteFromImport({...llGeo, features:[{...llGeo.features[0], geometry:{type:'Polygon', coordinates:[[[10,40],[150,40],[150,62],[10,62],[10,40]]]}}]})).geo, null)
+  const utm = prepare(siteFromImport({...llGeo, crs:{type:'name', properties:{name:'urn:ogc:def:crs:EPSG::25831'}}, features:[{...llGeo.features[0], geometry:{type:'Polygon', coordinates:[[[431300,4580400],[431400,4580400],[431400,4580450],[431300,4580450],[431300,4580400]]]}}]}))
+  assert.equal(utm.geo.crs, 'EPSG:25831'); assert.deepEqual(utm.geo.origin, [431300, 4580400])
+  assert.throws(() => siteFromImport({...llGeo, crs:{type:'name', properties:{name:'EPSG:2154'}}}))
+  assert.throws(() => siteFromImport(llGeo, 't,agent,type,lon,lat\\n0,A,agv,2.17,41.37', 'local'))
+  // the coordinate system is inside the signature: changing it breaks verification
+  const pay = {format:'ete.evidence.v1', site:'x', root:'r', head:'h', records:[], geo:{crs:'EPSG:25831', origin:[431240,4580300]}}
+  assert.notEqual(ETE_AUDIT.hex(ETE_AUDIT.signedPayload(pay)), ETE_AUDIT.hex(ETE_AUDIT.signedPayload({...pay, geo:{crs:'EPSG:25831', origin:[431250,4580300]}})))
+  assert(!new TextDecoder().decode(ETE_AUDIT.signedPayload({...pay, geo:undefined})).includes('geo'))
+  console.log('Passed fail-safe, site, gap, import, chain, witness, reach, intent, projection and map checks')
 })()`, context)

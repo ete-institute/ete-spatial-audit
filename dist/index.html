@@ -11,6 +11,7 @@
   <canvas id="gl" aria-label="Coupling space, drag to rotate"></canvas>
   <canvas id="comp" aria-label="Governance composition of the site; click a circle"></canvas>
   <div id="labels"></div>
+  <div id="maphud" class="maphud glass" hidden aria-live="off"></div>
   <div id="grid" hidden></div><div id="stk" hidden><canvas id="stkgl"></canvas><span class="hb-tag" id="stk-tag"></span><label class="sk-ex"><span data-en="Assembled" data-zh="合拢">Assembled</span><input type="range" id="stk-e" min="0" max="1" step="0.01" value="1"><span data-en="Exploded" data-zh="展开">Exploded</span></label></div><div id="hab" hidden><canvas id="habgl"></canvas><span class="hb-tag" id="hab-tag"></span><span class="hb-leg"><i style="background:#3c4652"></i><span data-en="calm" data-zh="安">calm</span><i style="background:#b7791f"></i><span data-en="tense" data-zh="紧">tense</span><i style="background:#b3412e"></i><span data-en="threat" data-zh="险">threat</span><i style="background:#7a3fc4"></i><span data-en="way to shelter" data-zh="避难路线">way to shelter</span><span data-en="· arrows: local up · drag to turn · click a module" data-zh="· 箭头：局部上方 · 拖动旋转 · 点击舱段">· arrows: local up · drag to turn · click a module</span></span></div>
   <div id="probe" class="probe glass" hidden></div>
   <div class="opts">
@@ -48,7 +49,7 @@
 
 <aside class="side glass" id="rightP">
   <nav class="tabs" role="tablist">
-    <button role="tab" id="tab-verdict" aria-selected="true" data-en="Verdict" data-zh="判定">Verdict</button>
+    <button role="tab" id="tab-site" aria-selected="false" data-en="Import" data-zh="导入">Import</button><button role="tab" id="tab-verdict" aria-selected="true" data-en="Verdict" data-zh="判定">Verdict</button>
     <button role="tab" id="tab-run" aria-selected="false" data-en="Run" data-zh="运行">Run</button>
     <button role="tab" id="tab-assets" aria-selected="false" data-en="Assets" data-zh="资产">Assets</button><button role="tab" id="tab-route" aria-selected="false" data-en="Route" data-zh="路线">Route</button><button role="tab" id="tab-habitat" aria-selected="false" data-en="Habitat" data-zh="栖息地">Habitat</button><button role="tab" id="tab-stack" aria-selected="false" data-en="Stack" data-zh="技术栈">Stack</button><button role="tab" id="tab-model" aria-selected="false" data-en="Model" data-zh="模型">Model</button><button role="tab" id="tab-field" aria-selected="false" data-en="Field" data-zh="现场">Field</button><button role="tab" id="tab-review" aria-selected="false" data-en="Review" data-zh="审查">Review</button><button role="tab" id="tab-learn" aria-selected="false" data-en="Principles" data-zh="原理">Principles</button><button role="tab" id="tab-test" aria-selected="false" data-en="Testfield" data-zh="测试场">Testfield</button><button role="tab" id="tab-impact" aria-selected="false" data-en="Impact" data-zh="影响">Impact</button>
     <button role="tab" id="tab-chip" aria-selected="false" data-en="Chip" data-zh="芯片">Chip</button>
@@ -91,6 +92,7 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="audit-core.js"></script>
+<script src="basemaps.js"></script>
 <script src="studio.js"></script>
 <script src="intent.js"></script>
 </body>

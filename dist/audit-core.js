@@ -45,7 +45,7 @@ const ETE_AUDIT = (() => {
   }
   /* the bytes the session key signs in an ete.evidence.v1 bundle: root, chain head and what they describe */
   const signedPayload = b => enc.encode(JSON.stringify({format: b.format, site: b.site, rulepack_sha256: b.rulepack_sha256 || null,
-    created: b.created, records: b.records.length, root: b.root, head: b.head}))
+    created: b.created, records: b.records.length, root: b.root, head: b.head, geo: b.geo}))   // geo is left out when absent, so older bundles verify
 
   /* What a safety controller or authority keeps while the run is reviewed: the head at every Block, Escalate or
      Unknown record, every 25th record and the last. Hashes only: no positions, no clearances. */
@@ -101,5 +101,82 @@ const ETE_AUDIT = (() => {
   }
   const covAxis = (xi, fl) => Number.isFinite(xi) && fl > 0 ? Math.max(0, 1 - Math.exp(-Math.max(0, xi / fl - 1) / 3)) : null
 
-  return {SENSOR, ON, OFF, sensorAction, gaps, hex, unhex, sha, chainHeads, signedPayload, receipts, checkWitness, inside, reachMeets, score, covAxis}
+
+  /* Coordinate systems. Transverse Mercator by Krüger's series to n^4 (Karney 2011: sub-millimetre within a
+     UTM zone), on WGS 84; ETRS89 (GRS 80) differs by under 0.1 mm in the ellipsoid and is treated alike.
+     The local frame of a site is the projected grid minus `origin`: x east, y north along the grid, in metres. */
+  const WGS = {a: 6378137, f: 1 / 298.257223563}
+  const TM = (() => {
+    const n = WGS.f / (2 - WGS.f), n2 = n * n, n3 = n2 * n, n4 = n3 * n
+    const A = WGS.a / (1 + n) * (1 + n2 / 4 + n4 / 64)
+    const al = [n / 2 - 2 * n2 / 3 + 5 * n3 / 16 + 41 * n4 / 180, 13 * n2 / 48 - 3 * n3 / 5 + 557 * n4 / 1440, 61 * n3 / 240 - 103 * n4 / 140, 49561 * n4 / 161280]
+    const be = [n / 2 - 2 * n2 / 3 + 37 * n3 / 96 - n4 / 360, n2 / 48 + n3 / 15 - 437 * n4 / 1440, 17 * n3 / 480 - 37 * n4 / 840, 4397 * n4 / 161280]
+    const de = [2 * n - 2 * n2 / 3 - 2 * n3 + 116 * n4 / 45, 7 * n2 / 3 - 8 * n3 / 5 - 227 * n4 / 45, 56 * n3 / 15 - 136 * n4 / 35, 4279 * n4 / 630]
+    const e2n = 2 * Math.sqrt(n) / (1 + n)
+    return {A, al, be, de, e2n}
+  })()
+  const RAD = Math.PI / 180, K0 = 0.9996
+  function utmFwd(lon, lat, zone, south){
+    const l = (lon - (zone * 6 - 183)) * RAD, ph = lat * RAD
+    const t = Math.sinh(Math.atanh(Math.sin(ph)) - TM.e2n * Math.atanh(TM.e2n * Math.sin(ph)))
+    const xp = Math.atan2(t, Math.cos(l)), ep = Math.atanh(Math.sin(l) / Math.sqrt(1 + t * t))
+    let xi = xp, eta = ep
+    TM.al.forEach((a, j) => { const k = 2 * (j + 1); xi += a * Math.sin(k * xp) * Math.cosh(k * ep); eta += a * Math.cos(k * xp) * Math.sinh(k * ep) })
+    return [500000 + K0 * TM.A * eta, (south ? 10000000 : 0) + K0 * TM.A * xi]
+  }
+  function utmInv(E, N, zone, south){
+    const xi = (N - (south ? 10000000 : 0)) / (K0 * TM.A), eta = (E - 500000) / (K0 * TM.A)
+    let xp = xi, ep = eta
+    TM.be.forEach((b, j) => { const k = 2 * (j + 1); xp -= b * Math.sin(k * xi) * Math.cosh(k * eta); ep -= b * Math.cos(k * xi) * Math.sinh(k * eta) })
+    const chi = Math.asin(Math.sin(xp) / Math.cosh(ep)); let ph = chi
+    TM.de.forEach((d, j) => { ph += d * Math.sin(2 * (j + 1) * chi) })
+    return [zone * 6 - 183 + Math.atan2(Math.sinh(ep), Math.cos(xp)) / RAD, ph / RAD]
+  }
+  const mercFwd = (lon, lat) => [WGS.a * lon * RAD, WGS.a * Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))]
+  const mercInv = (x, y) => [x / WGS.a / RAD, (2 * Math.atan(Math.exp(y / WGS.a)) - Math.PI / 2) / RAD]
+  /* Moon south polar stereographic on the 1737.4 km sphere, as the LOLA PDS polar grids */
+  const MOON_R = 1737400
+  const moonSPInv = (x, y) => { const rho = Math.hypot(x, y); return [Math.atan2(x, y) / RAD, -90 + 2 * Math.atan(rho / (2 * MOON_R)) / RAD] }
+  /* "EPSG:25831", "urn:ogc:def:crs:EPSG::32733", "CRS84", "local" … → a description, or null if unsupported */
+  function parseCRS(name){
+    if (name == null) return null
+    const s = String(name).trim()
+    if (/^(local|local[- ]?met(re|er)s?)$/i.test(s)) return {kind: 'local'}
+    if (/CRS84$|(^|:)4326$|EPSG::?4326$/i.test(s)) return {kind: 'lonlat', code: 'EPSG:4326'}
+    if (/(^|:)(3857|900913|102100)$/.test(s)) return {kind: 'merc', code: 'EPSG:3857'}
+    const m = s.match(/(?:^|:)(32[67]|258)(\d\d)$/)
+    if (m){ const zone = +m[2], etrs = m[1] === '258'; if (zone < 1 || zone > 60) return null
+      return {kind: 'utm', zone, south: m[1] === '327', code: 'EPSG:' + m[1] + m[2], datum: etrs ? 'ETRS89' : 'WGS 84'} }
+    if (/\+proj=stere \+lat_0=-90.*\+R=1737400/.test(s)) return {kind: 'moonsp', code: s}
+    return null
+  }
+  const crsName = c => c.kind === 'utm' ? `${c.datum} / UTM zone ${c.zone}${c.south ? 'S' : 'N'}` : c.kind === 'merc' ? 'WGS 84 / Pseudo-Mercator'
+    : c.kind === 'lonlat' ? 'WGS 84 longitude/latitude' : c.kind === 'moonsp' ? 'Moon south polar stereographic' : 'Local site grid'
+  /* site geo {crs, origin} → local [x,y] to [lon, lat] (null for a local grid) */
+  function toLonLat(geo, x, y){
+    const c = geo && parseCRS(geo.crs); if (!c) return null
+    const E = geo.origin[0] + x, N = geo.origin[1] + y
+    return c.kind === 'utm' ? utmInv(E, N, c.zone, c.south) : c.kind === 'merc' ? mercInv(E, N) : c.kind === 'moonsp' ? moonSPInv(E, N) : null
+  }
+  /* angle from grid north to true north at the local origin, degrees, positive when true north lies east of grid north */
+  function convergence(geo){
+    const c = geo && parseCRS(geo.crs); if (!c || c.kind !== 'utm') return null
+    const [lon, lat] = utmInv(geo.origin[0], geo.origin[1], c.zone, c.south), [E2, N2] = utmFwd(lon, lat + 0.001, c.zone, c.south)
+    return Math.atan2(E2 - geo.origin[0], N2 - geo.origin[1]) / RAD
+  }
+  /* Prepare a projection for imported coordinates. input: parsed CRS of the file; pts: a sample of [x,y] in it.
+     Longitude/latitude and Web Mercator are taken to the UTM zone of their centre, so distances are true metres
+     to within the UTM scale error (under 0.04 % inside a zone). Returns {fwd([x,y]) → projected [E,N], crs}. */
+  function importProjection(input, pts){
+    if (input.kind === 'local') return {fwd: p => p, crs: null}
+    if (input.kind === 'utm') return {fwd: p => p, crs: input.code}
+    const toLL = input.kind === 'merc' ? p => mercInv(p[0], p[1]) : p => p
+    const ll = pts.map(toLL), lon = ll.reduce((a, p) => a + p[0], 0) / ll.length, lat = ll.reduce((a, p) => a + p[1], 0) / ll.length
+    if (!(Math.abs(lat) <= 84)) throw new Error('UTM covers latitudes up to 84°: use a polar projection for this site')
+    const zone = Math.min(60, Math.floor((lon + 180) / 6) + 1), south = lat < 0
+    return {fwd: p => { const q = toLL(p); return utmFwd(q[0], q[1], zone, south) }, crs: 'EPSG:' + (south ? 327 : 326) + String(zone).padStart(2, '0')}
+  }
+
+  return {utmFwd, utmInv, mercFwd, mercInv, moonSPInv, parseCRS, crsName, toLonLat, convergence, importProjection,
+          SENSOR, ON, OFF, sensorAction, gaps, hex, unhex, sha, chainHeads, signedPayload, receipts, checkWitness, inside, reachMeets, score, covAxis}
 })()
