@@ -281,3 +281,17 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 /* unknown: a value that could not be evaluated, or a telemetry gap. Never drawn as a pass. */
 .v.UNKNOWN{background:transparent;color:#55565c;border:1px dashed #6f6f77}
 #pane-intent canvas{display:block;max-width:100%}
+
+/* map read-out: scale bar, north arrow, coordinates in the site's system, attribution */
+.maphud{position:fixed;left:332px;bottom:150px;z-index:3;display:flex;gap:12px;align-items:center;max-width:min(520px,calc(100vw - 780px));padding:8px 12px;border-radius:12px;font:11px/1.45 var(--sans);color:#141418;pointer-events:none}
+.maphud .mono{font-family:ui-monospace,Menlo,monospace;font-size:10.5px}
+.maphud .mh-n{flex:none;transform-origin:50% 60%}
+.maphud .mh-b{flex:none;display:flex;flex-direction:column;gap:3px;font:10px ui-monospace,Menlo,monospace}
+.maphud .mh-bar{height:6px;border:1.5px solid #141418;border-top:0;background:linear-gradient(90deg,#141418 50%,#fff 50%)}
+.maphud .mh-t{min-width:0}
+.maphud .mh-a{color:#55565c;font-size:9.5px}
+@media (max-width:1180px){ .maphud{left:302px;max-width:calc(100vw - 680px)} }
+@media (max-width:1100px){ .maphud{position:absolute;left:10px;right:10px;bottom:auto;top:10px;max-width:none} }
+
+/* an element with the hidden attribute never covers the scene, whatever its layout */
+[hidden]{display:none!important}

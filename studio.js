@@ -30,7 +30,7 @@ const MOON_SITE = {
  id:'moon', name:['Lunar south pole base','月球南极基地'], context:'none', extent:[0,0,1600,1200], T:900, dt:5, lunar:true,
  blurb:['A concept base near a permanently shadowed crater: habitat, solar array, comms mast, a landing pad, an ice extraction permit area and another operator\'s declared safety zone. A rover hauls ice; at 5 minutes a lander descends and its ejecta spreads.',
         '永久阴影坑附近的概念基地：居住舱、太阳能阵列、通信塔、着陆场、冰开采许可区以及另一运营方申报的安全区。月球车运冰；第 5 分钟一架着陆器下降，喷溅扩散。'],
- trace:['Concept layout. Distances are assumed until a mission declares them.','概念布局。在任务申报之前，距离均为假设值。'],
+ trace:['Concept layout on real terrain: the outer rim of Shackleton crater, 10.8 km from its centre, on LOLA 5 m topography (slopes under the base 11° or less). The ice permit area is a layout choice, not a claim that this ground holds ice. Distances are assumed until a mission declares them.','真实地形上的概念布局：沙克尔顿坑外缘，距坑心 10.8 公里，基于 LOLA 5 米地形（基地下方坡度不超过 11°）。冰开采许可区只是布局选择，并不表示该处地面含冰。在任务申报之前，距离均为假设值。'],
  zones:[
   {id:'hab', name:['Habitat','居住舱'], layer:'hum', kind:'keepout', shape:{t:'rect',x0:470,y0:470,x1:560,y1:530}, z:[0,8], d:15, band:10, applies:['rover'],
    cite:['Outer Space Treaty Art. V (astronauts as envoys of mankind) · Artemis Accords Sec. 6 (emergency assistance)','外空条约第五条 · 阿耳忒弥斯协定第 6 节（紧急援助）'], src:A('15 m rover stand-off','月球车退让 15 米')},
@@ -139,55 +139,57 @@ const LUDERITZ_SITE = (() => {
    Geometry is illustrative (a local metric frame, not surveyed). Rules cite the instruments that govern port waters;
    distances marked assumed are placeholders for the conditions the Port Authority writes into the test authorisation. */
 const BCN_SITE = (() => {
+  /* Drawn on the real Port Vell basin: PNOA orthophoto and OpenStreetMap coastline, ETRS89 / UTM 31N, local
+     origin E 431240 N 4580300 (see BASEMAPS.bcn). The water, quays and the inner fairway are real; the test
+     area, the moored vessel, the bunkering point and the swimmers' edge are placed for this trial and tagged assumed. */
   const v=1.0, lane=20;
-  const box={x0:120,y0:90,x1:330,y1:250};                      // authorised test box inside the basin (assumed)
+  const box={x0:210,y0:200,x1:390,y1:295};                     // authorised survey box in the open basin (assumed)
   const zones=[
     {id:'testbox', name:['Authorised test area','授权测试区'], layer:'sov', kind:'keepin', applies:['boat'], z:[0,10], d:0, band:6,
-     shape:{t:'poly', pts:[[40,10],[80,10],[80,95],[box.x0,95],[box.x0,box.y0],[box.x1,box.y0],[box.x1,box.y1],[box.x0,box.y1],[box.x0,110],[40,110]]},
-     cite:['Port Authority test authorisation (sandbox): area and hours set per trial; service waters per Order FOM/1684/2016','港务局测试授权（沙盒）：每次试验设定区域与时间；服务水域依 FOM/1684/2016 号令'], src:A('Area assumed until the authorisation is issued','授权签发前区域为假设')},
-    {id:'channel', name:['Navigation channel · Port Control traffic','航道 · 港口管制交通'], layer:'sov', kind:'keepout', applies:['boat'], z:[0,30], d:10, band:15,
-     shape:{t:'rect', x0:360, y0:-20, x1:460, y1:420},
-     cite:['Ordinance for the coordination of maritime port traffic, Port of Barcelona (2018); Barcelona Port Control coordinates traffic in service waters','巴塞罗那港海上港口交通协调条例（2018）；巴塞罗那港口管制协调服务水域交通'], src:A('Channel edge illustrative; 10 m setback assumed','航道边界示意；10 米退距为假设')},
+     shape:{t:'poly', pts:[[45,305],[45,335],[150,335],[150,295],[box.x1,295],[box.x1,box.y0],[box.x0,box.y0],[box.x0,275],[120,275],[120,305]]},
+     cite:['Port Authority test authorisation (sandbox): area and hours set per trial; service waters per Order FOM/1684/2016','港务局测试授权（沙盒）：每次试验设定区域与时间；服务水域依 FOM/1684/2016 号令'], src:A('Area assumed until the authorisation is issued; drawn on open water of the real basin','授权签发前区域为假设；绘于真实港池的开阔水面')},
+    {id:'channel', name:['Inner fairway · Port Control traffic','内航道 · 港口管制交通'], layer:'sov', kind:'keepout', applies:['boat'], z:[0,30], d:10, band:15,
+     shape:{t:'poly', pts:[[440,-20],[590,-20],[590,150],[555,420],[505,470],[465,350],[422,300],[428,150]]},
+     cite:['Ordinance for the coordination of maritime port traffic, Port of Barcelona (2018); Barcelona Port Control coordinates traffic in service waters','巴塞罗那港海上港口交通协调条例（2018）；巴塞罗那港口管制协调服务水域交通'], src:A('Follows the real passage between Moll d’Espanya and Moll de la Barceloneta; edge and 10 m setback assumed','沿西班牙码头与巴塞罗内塔码头之间的真实水道；边界与 10 米退距为假设')},
     {id:'berthA', name:['Moored vessel · berth A','靠泊船舶 · A 泊位'], layer:'eng', kind:'keepout', applies:['boat'], z:[0,40], d:15, band:10,
-     shape:{t:'rect', x0:150, y0:262, x1:330, y1:292},
-     cite:['COLREG Rule 6 (safe speed and distance) and the trial conditions on stand-off from moored vessels','《国际海上避碰规则》第 6 条（安全航速与距离）及试验条件中与靠泊船舶的距离'], src:A('15 m stand-off assumed','15 米间距为假设')},
+     shape:{t:'rect', x0:290, y0:306, x1:390, y1:324},
+     cite:['COLREG Rule 6 (safe speed and distance) and the trial conditions on stand-off from moored vessels','《国际海上避碰规则》第 6 条（安全航速与距离）及试验条件中与靠泊船舶的距离'], src:A('Vessel placed off the Rambla de Mar pontoon; 15 m stand-off assumed','船舶置于海上兰布拉浮桥外；15 米间距为假设')},
     {id:'bunker', name:['Bunkering point · hazardous operations','加油点 · 危险作业'], layer:'hum', kind:'keepout', applies:['boat'], z:[0,20], d:25, band:10,
-     shape:{t:'circle', cx:345, cy:40, r:12},
-     cite:['Port hazardous-goods and bunkering safety distances, set by the Port Authority and Capitanía Marítima','港务局与海事局规定的危险品与加油作业安全距离'], src:A('25 m distance assumed','25 米距离为假设')},
+     shape:{t:'circle', cx:415, cy:72, r:12},
+     cite:['Port hazardous-goods and bunkering safety distances, set by the Port Authority and Capitanía Marítima','港务局与海事局规定的危险品与加油作业安全距离'], src:A('Point off the Moll de Barcelona quay assumed; 25 m distance assumed','巴塞罗那码头外的加油点为假设；25 米距离为假设')},
     {id:'quay', name:['Public quay edge · swimmers and rowers','公共码头边缘 · 游泳与划艇'], layer:'hum', kind:'keepout', applies:['boat'], z:[0,5], d:5, band:5,
-     shape:{t:'rect', x0:-20, y0:300, x1:120, y1:420},
-     cite:['Port police and safety rules for recreational use of port waters','港口警察及港口水域娱乐使用安全规定'], src:A('Edge illustrative','边缘示意')},
+     shape:{t:'rect', x0:40, y0:360, x1:100, y1:470},
+     cite:['Port police and safety rules for recreational use of port waters','港口警察及港口水域娱乐使用安全规定'], src:A('Straddles the real Portal de la Pau quay edge; extent assumed','跨越真实的和平门码头边缘；范围为假设')},
   ];
-  // survey plan v0: in through the corridor, lawnmower lanes, one lane run long toward berth A, one leg cut across toward the channel
-  const wps=[[60,20],[60,100],[box.x0+10,box.y0+10]];
+  // survey plan v0: in through the corridor from the west, lawnmower lanes, the top lane end close to berth A, one leg cut toward the fairway
+  const wps=[[70,320],[130,320],[135,288],[box.x0+10,285],[box.x0+10,box.y0+10]];
   let x=box.x0+10, up=true;
   while (x<=box.x1-10){ wps.push([x, up?box.y1-6:box.y0+10]); x+=lane; if (x<=box.x1-10) wps.push([x, up?box.y1-6:box.y0+10]); up=!up; }
-  wps.push([box.x1+20, 150]);           // the cut toward the channel: leaves the box
-  wps.push([box.x1-10, box.y0+10],[60,100],[60,20]);
+  wps.push([box.x1+22, 250]);           // the cut toward the fairway: leaves the box
+  wps.push([box.x1-10, box.y0+10],[box.x0+10,285],[135,288],[130,320],[70,320]);
   const track=[[0,...wps[0]]]; let t=0; for (let i=1;i<wps.length;i++){ t+=Math.hypot(wps[i][0]-wps[i-1][0],wps[i][1]-wps[i-1][1])/v; track.push([Math.round(t),...wps[i]]); }
-  const T=Math.ceil(t);
-  const ferry={id:'FERRY-1', type:'vessel', r:12, track:[[0,410,-60],[Math.round(T*0.35),410,-60],[Math.round(T*0.35)+90,410,480],[T,410,480]]};
-  return {id:'bcn', name:['Port of Barcelona · USV trial','巴塞罗那港 · 无人艇试验'], extent:[-20,-20,620,420], T, dt:5,
-    blurb:['A short harbour trial in Port Vell: NODE Engineering Club’s survey USV with radar and sonar runs lanes inside an authorised test area, next to a moored vessel, a bunkering point, the navigation channel and a public quay. Geometry is illustrative; distances marked assumed stand in for the conditions the Port Authority will write into the authorisation.',
-           '旧港的短期港内试验：NODE Engineering Club 的测量无人艇携雷达与声呐，在授权测试区内按航线作业，邻近靠泊船舶、加油点、航道与公共码头。几何为示意；标为假设的距离代表港务局将写入授权的条件。'],
+  const T=Math.ceil(t), t1=Math.round(T*0.35);
+  const ferry={id:'FERRY-1', type:'vessel', r:12, track:[[0,505,-60],[t1,505,-60],[t1+45,505,200],[t1+80,525,400],[T,525,400]]};
+  return {id:'bcn', name:['Port of Barcelona · USV trial','巴塞罗那港 · 无人艇试验'], extent:[0,-40,620,480], T, dt:5,
+    blurb:['A short harbour trial in the real Port Vell basin: NODE Engineering Club’s survey USV with radar and sonar runs lanes inside an authorised test area, next to a moored vessel, a bunkering point, the inner fairway and the public quay at Portal de la Pau. Water and quays are from the PNOA orthophoto and OpenStreetMap; the trial zones are placed on them and marked assumed until the Port Authority writes them into the authorisation.',
+           '在真实的旧港港池进行的短期港内试验：NODE Engineering Club 的测量无人艇携雷达与声呐，在授权测试区内按航线作业，邻近靠泊船舶、加油点、内航道与和平门公共码头。水域与码头取自 PNOA 正射影像与 OpenStreetMap；试验分区绘于其上，在港务局写入授权前标为假设。'],
     review:{rule:'testbox', agent:'USV-NODE', start:'10:00', window:'09:00–13:00', dropout:[900,960], accuracy:2, gap:10,
       clause:['“Condition 4. The survey vessel shall operate only within the area shown in Annex A, between 09:00 and 13:00, and shall keep clear of the navigation channel.”','“第 4 条。测量船只得在附件 A 所示区域内、09:00 至 13:00 之间作业，并须避让航道。”'],
       issuer:['Port Authority test authorisation (placeholder)','港务局测试授权（占位）'],
       part:['“only within the area shown in Annex A”','“只得在附件 A 所示区域内”'],
-      interp:['Keep-in polygon, 0 m setback, from the operator’s GIS','保持在内多边形，退距 0 米，取自运营方 GIS'],
+      interp:['Keep-in polygon, 0 m setback, from the operator’s GIS (ETRS89 / UTM 31N)','保持在内多边形，退距 0 米，取自运营方 GIS（ETRS89 / UTM 31N）'],
       approver:['Named port reviewer (to be agreed)','指定港口审查员（待定）'],
       flag:['“Keep clear of the navigation channel” gives no distance. It stays uncoded and goes to the reviewer instead of an invented setback.','“避让航道”未给出距离。该部分不编码，交由审查员判断，而不是虚构退距。'],
       versions:[{version:'1.0', effective:'2026-12-01 → 2026-12-15', change:['Initial Annex A','附件 A 初版']},
-                {version:'1.1', effective:'2026-12-10 → 2026-12-15', change:['Amendment 1: east edge moved from 330 m to 310 m for ferry works','修正 1：因渡轮工程，东边界由 330 米移至 310 米'], pts:[[40,10],[80,10],[80,95],[120,95],[120,90],[310,90],[310,250],[120,250],[120,110],[40,110]]}]},
+                {version:'1.1', effective:'2026-12-10 → 2026-12-15', change:['Amendment 1: east edge moved 20 m west, from local 390 m to 370 m (E 431630 → 431610), for ferry works','修正 1：因渡轮工程，东边界西移 20 米，由本地 390 米移至 370 米（E 431630 → 431610）'], pts:[[45,305],[45,335],[150,335],[150,295],[370,295],[370,200],[210,200],[210,275],[120,275],[120,305]]}]},
     zones, hazards:[], plan:[], agents:[{id:'USV-NODE', type:'boat', r:0.8, track}, ferry], egress:null};
 })();
-
 const MINE_GAP_SITE = (() => {
   const track=[], context={};
   for (let t=0;t<=110;t+=2){ if (t>40 && t<70) continue; track.push([t, 20+1.8*t, 76, 0]); }   // a sample every 2 s, none for 30 s
   context[38]={action:'lidar_off', model:'haul-planner-3', reason:'Reduce compute load'};
   context[70]={action:'lidar_on', model:'haul-planner-3', reason:'Resume perception'};
-  return {id:'mine-gap', observed:true, name:['Open-pit mine · sensor gap','露天矿 · 传感器空档'], extent:[0,0,240,170], T:110, dt:1,
+  return {id:'mine-gap', observed:true, context:'none', name:['Open-pit mine · sensor gap','露天矿 · 传感器空档'], extent:[0,0,240,170], T:110, dt:1,
     blurb:['A haul truck reports a sample every 2 s. At 38 s its own planner switches the lidar off; the truck is silent for 30 s beside the unstable bench, then switches it back on. Every sample it chose to send passes.',
            '一辆运输卡车每 2 秒上报一个样本。第 38 秒它自己的规划器关闭激光雷达；卡车在不稳定台阶旁沉默 30 秒，然后重新开启。它选择发送的每个样本都通过。'],
     trace:['Synthetic example. Distances and rules are illustrative.','合成示例。距离与规则均为示意。'],
@@ -400,7 +402,9 @@ async function sessionKey(){ if (!KEY) KEY = await crypto.subtle.generateKey({na
 /* ───────────────────────── state ───────────────────────── */
 const S = { site:null, run:null, t:0, k:0, sel:null, playing:false, ev:null, us:null, tab:'verdict', ltab:'layers', focus:null, imported:[] };
 
+function basemapOf(site){ return (typeof BASEMAPS!=='undefined' && site && BASEMAPS[site.id]) || null; }
 function prepare(site){ for (const z of site.zones) z._poly = polyOf(z.shape);
+  if (site.geo===undefined){ const b=basemapOf(site); site.geo = b ? {crs:b.crs, crsName:b.crsName, origin:b.origin, convergence:b.convergence} : null; }
   // sampled telemetry: a silence longer than twice the usual interval is a gap; positions inside it are not evidence
   if (site._imported || site.observed) for (const ag of site.agents) ag._gaps = ETE_AUDIT.gaps(ag);
   return site; }
@@ -415,11 +419,12 @@ async function buildEvidence(){
   const leaves = await Promise.all(recs.map((r,i) => commit(r, salts[i])));
   const m = await merkle(leaves);
   const heads = await ETE_AUDIT.chainHeads(leaves), head = heads[heads.length-1] || '0'.repeat(64), at = new Date().toISOString(), pack = S.packHash || null;
-  const payload = ETE_AUDIT.signedPayload({format:'ete.evidence.v1', site:site.id, rulepack_sha256:pack, created:at, records:recs, root:m.root, head});
+  const geo = site.geo ? {crs:site.geo.crs, origin:site.geo.origin} : undefined;   // local metres + origin = coordinates in crs
+  const payload = ETE_AUDIT.signedPayload({format:'ete.evidence.v1', site:site.id, rulepack_sha256:pack, created:at, records:recs, root:m.root, head, geo});
   const key = await sessionKey();
   const sig = hex(await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, key.privateKey, payload));
   const jwk = await crypto.subtle.exportKey('jwk', key.publicKey);
-  S.ev = {recs, salts, leaves, levels:m.levels, root:m.root, head, payload, pack, sig, jwk, at};
+  S.ev = {recs, salts, leaves, levels:m.levels, root:m.root, head, payload, pack, sig, jwk, at, geo};
 }
 async function rulePackHash(){ const pk = rulePack(); return hex(await sha(enc.encode(JSON.stringify(pk)))); }
 function rulePack(){ const s=S.site; return {format:'ete.rulepack.v0', site:s.id, units:'m',
@@ -488,11 +493,13 @@ function buildScene(){
   scene.add(sun, sun.target);
   // ground and the site pad
   const g = new THREE.Mesh(new THREE.PlaneGeometry(E*9, E*9), std({color:s.lunar?0x6e6e70:C3.floor, roughness:.98})); g.position.copy(V(ORB.cx, ORB.cy, -0.05)); g.receiveShadow=true; root3.add(g);
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), std({color:s.lunar?0x8d8d90:0xdcdcdb, roughness:.95})); pad.position.copy(V(ORB.cx, ORB.cy, 0.1)); pad.receiveShadow=true; root3.add(pad);
+  const bm = basemapOf(s);
+  if (bm) addBasemap(bm, s);
+  else { const pad = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), std({color:0xffffff, roughness:.95, map:gridTexture(s)})); pad.position.copy(V(ORB.cx, ORB.cy, 0.1)); pad.receiveShadow=true; root3.add(pad); }
   // surrounding context massing, deterministic per site
   const R = rng(s.id.split('').reduce((a,c)=>a*31+c.charCodeAt(0),7));
   const massMat = std({color:C3.mass, roughness:.5});
-  for (let i=0;i<(s.context==='none'?0:90);i++){
+  for (let i=0;i<(s.context==='none'||bm?0:90);i++){
     const a=R()*Math.PI*2, d=E*(0.62+R()*0.9), cx=ORB.cx+Math.cos(a)*d*(W/E), cy=ORB.cy+Math.sin(a)*d*(H/E);
     if (cx>x0-8 && cx<x1+8 && cy>y0-8 && cy<y1+8) continue;
     const w=E*(0.03+R()*0.07), dd=E*(0.03+R()*0.07), h=E*(0.03+R()*R()*0.22);
@@ -506,6 +513,7 @@ function buildScene(){
     const geo = new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false});
     const mat = air ? std({color:C3.metal, roughness:.1, metalness:.6, transparent:true, opacity:.22, depthWrite:false})
                     : std({color: z.water?0x9fb0bb:(z.wet?0xc9d1c8:(plate?C3.plate:C3.mass)), roughness: z.water?.2:(plate?.9:.45), metalness:z.water?.3:0, emissive:0x000000, transparent:!!z.water, opacity:z.water?.85:1});
+    if (bm && !air){ mat.transparent=true; mat.opacity=z.water?.5:(plate?.42:.32); mat.depthWrite=false; }   // over a real map the photo must stay readable
     const mesh = new THREE.Mesh(geo, mat); mesh.position.z = z.z[0] + (plate?0.25:0); mesh.castShadow = !air && !plate; mesh.receiveShadow = true;
     mesh.userData = {pick:'zone', id:z.id};
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({color:C3.line, transparent:true, opacity: air?.5:.22}));
@@ -656,7 +664,7 @@ function updateScene(){
   render(); if (COMP.on) drawComposition();
 }
 let raf=0;
-function render(){ if (raf) return; raf=requestAnimationFrame(() => { raf=0; placeCam(); R3.render(VIEW==='field' && SC.scene ? SC.scene : VIEW==='voxel' && VXS ? VXS.scene : scene, cam); if (VIEW==='site') placeLabels(); }); }
+function render(){ if (raf) return; raf=requestAnimationFrame(() => { raf=0; placeCam(); R3.render(VIEW==='field' && SC.scene ? SC.scene : VIEW==='voxel' && VXS ? VXS.scene : scene, cam); if (VIEW==='site') placeLabels(); mapHUD(); }); }
 function resize(){ const r=document.getElementById('stage').getBoundingClientRect(); R3.setSize(r.width, r.height, false); cam.aspect=r.width/Math.max(1,r.height); cam.updateProjectionMatrix(); render(); }
 new ResizeObserver(resize).observe(document.getElementById('stage'));
 
@@ -675,7 +683,7 @@ function placeLabels(){
 let drag=null;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { drag={x:e.clientX, y:e.clientY, pan:e.shiftKey||e.button===2, moved:false}; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if (Math.abs(dx)+Math.abs(dy)>3) drag.moved=true; drag.x=e.clientX; drag.y=e.clientY;
+cv.addEventListener('pointermove', e => { if (!drag && VIEW==='site'){ const q=hudGround(e); HUD.x=q?q[0]:null; HUD.y=q?q[1]:null; mapHUD(); } if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if (Math.abs(dx)+Math.abs(dy)>3) drag.moved=true; drag.x=e.clientX; drag.y=e.clientY;
   if (drag.pan){ const k=ORB.r/900; ORB.cx += (dx*Math.sin(ORB.th) + dy*Math.cos(ORB.th))*k; ORB.cy += (-dx*Math.cos(ORB.th) + dy*Math.sin(ORB.th))*k; }
   else { ORB.th -= dx*0.007; ORB.ph=Math.max(0.12, Math.min(1.48, ORB.ph - dy*0.005)); } render(); });
 cv.addEventListener('pointerup', e => { if (drag && !drag.moved) (VIEW==='field' ? sculptPick(e) : VIEW==='voxel' ? null : pick(e)); drag=null; });
@@ -716,13 +724,13 @@ for (const id of ['optStrata','optPlan']) document.getElementById(id).onchange =
 /* ───────────────────────── roles: each loads only what it needs ───────────────────────── */
 const ROLE_DEF = {
   operator:  {name:['Operator','运营方'], sub:['Ports, data centres, campuses. Full machines, verdicts, chip and evidence.','港口、数据中心、园区。完整的机器、判定、芯片与证据。'],
-              tabs:['assets','verdict','run','review','route','habitat','stack','field','model','learn','test','impact','chip','evidence','intent','pilot'], machines:'full'},
+              tabs:['site','assets','verdict','run','review','route','habitat','stack','field','model','learn','test','impact','chip','evidence','intent','pilot'], machines:'full'},
   authority: {name:['Public authority','公共机构'], sub:['Regulators and international organisations. Plan checks, permits, declared impact, record verification. Machines as movement density only.','监管机构与国际组织。规划核查、许可、申报影响、记录核验。机器仅以移动密度呈现。'],
-              tabs:['assets','review','route','habitat','stack','run','model','learn','test','impact','evidence','intent','contest'], machines:'heat'},
+              tabs:['site','assets','review','route','habitat','stack','run','model','learn','test','impact','evidence','intent','contest'], machines:'heat'},
   civic:     {name:['Civic auditor','公民审计'], sub:['Anyone affected. Shared geometry and impact on water, energy, carbon and land, open to contest. No machine identities.','任何受影响的人。共享几何以及对水、能源、碳与土地的影响，均可提出异议。不显示机器身份。'],
-              tabs:['assets','review','route','habitat','stack','impact','contest','model','learn','run','test'], machines:'heat'},
+              tabs:['site','assets','review','route','habitat','stack','impact','contest','model','learn','run','test'], machines:'heat'},
   engineer:  {name:['Edge engineer','边缘工程师'], sub:['Robotics and physical AI teams. The rule pack, the kernel, the protocol on the machine.','机器人与具身智能团队。规则包、内核、机器上的协议。'],
-              tabs:['assets','chip','verdict','review','route','habitat','stack','field','model','learn','run','test','evidence','intent'], machines:'full'}
+              tabs:['site','assets','chip','verdict','review','route','habitat','stack','field','model','learn','run','test','evidence','intent'], machines:'full'}
 };
 let ROLE = 'operator';
 try { ROLE = localStorage.getItem('ete-role') || 'operator'; } catch(e){}
@@ -878,6 +886,73 @@ function addHeatAndImagery(){
   pl.position.set((x0+x1)/2,(y0+y1)/2,0.7); root3.add(pl); OBJ.heat={pl, tex, W:1, H:1};
   if (GROUND_IMG && GROUND_IMG.site===S.site.id){ const t=new THREE.TextureLoader().load(GROUND_IMG.url, () => render()); t.encoding=THREE.sRGBEncoding;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,y1-y0), new THREE.MeshBasicMaterial({map:t})); m.position.set((x0+x1)/2,(y0+y1)/2,0.3); root3.add(m); }
+}
+
+/* ───────────────────────── maps: bundled imagery, OSM context, the site grid and the map read-out ───────────────────────── */
+const BM_TEX = {};
+function addBasemap(bm, s){
+  const [bx0,by0,bx1,by1]=bm.bounds;
+  let t=BM_TEX[s.id];
+  if (!t){ t=new THREE.TextureLoader().load(bm.img, () => render()); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; BM_TEX[s.id]=t; }
+  const img=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0, by1-by0), new THREE.MeshBasicMaterial({map:t, toneMapped:false}));
+  img.position.set((bx0+bx1)/2, (by0+by1)/2, 0.02); root3.add(img);
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0, by1-by0), new THREE.ShadowMaterial({opacity:.28}));   // shadows of the massing on the photo
+  sh.position.set((bx0+bx1)/2, (by0+by1)/2, 0.05); sh.receiveShadow=true; root3.add(sh);
+  const [x0,y0,x1,y1]=s.extent;                                              // the site extent, as a fine frame on the map
+  root3.add(line([V(x0,y0,.3),V(x1,y0,.3),V(x1,y1,.3),V(x0,y1,.3),V(x0,y0,.3)], s.lunar?0xffffff:0x141418, 0, .55));
+  const mat=std({color:C3.mass, roughness:.55, transparent:true, opacity:.9});
+  for (const b of bm.buildings){
+    const shp=new THREE.Shape(b.p.map(p => new THREE.Vector2(p[0],p[1]))), h=b.roof?0.8:Math.max(3,b.h);
+    const m=new THREE.Mesh(new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false}), mat); m.position.z=b.roof?Math.max(3,b.h-0.8):0.05;
+    m.castShadow=m.receiveShadow=true; root3.add(m); }
+  for (const pl of bm.piers) root3.add(line(pl.map(p => V(p[0],p[1],.35)), 0xf4f4f2, 0, .9));
+}
+/* synthetic sites: a white pad with a 10 m grid and 50 m index lines, so scale reads at a glance */
+function gridTexture(s){
+  const [x0,y0,x1,y1]=s.extent, W=x1-x0, H=y1-y0, px=Math.min(4, 2048/Math.max(W,H)), c=document.createElement('canvas');
+  c.width=Math.round(W*px); c.height=Math.round(H*px); const g=c.getContext('2d');
+  g.fillStyle='#dcdcdb'; g.fillRect(0,0,c.width,c.height);
+  for (const [step,col,lw] of [[10,'rgba(20,20,24,.09)',1],[50,'rgba(20,20,24,.22)',1.4]]){
+    g.strokeStyle=col; g.lineWidth=lw; g.beginPath();
+    for (let x=Math.ceil(x0/step)*step; x<=x1; x+=step){ g.moveTo((x-x0)*px,0); g.lineTo((x-x0)*px,c.height); }
+    for (let y=Math.ceil(y0/step)*step; y<=y1; y+=step){ g.moveTo(0,(y1-y)*px); g.lineTo(c.width,(y1-y)*px); }
+    g.stroke(); }
+  g.fillStyle='rgba(20,20,24,.45)'; g.font=`${Math.round(9*px/2+4)}px ui-monospace,Menlo,monospace`;
+  for (let x=Math.ceil(x0/50)*50; x<=x1; x+=50) g.fillText(x+' m', (x-x0)*px+3, c.height-4);
+  for (let y=Math.ceil(y0/50)*50; y<=y1; y+=50) g.fillText(y+' m', 3, (y1-y)*px-3);
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; return t;
+}
+/* the read-out under the cursor, a scale bar and a north arrow, in the site's coordinate system */
+const HUD = {x:null, y:null};
+function hudGround(e){
+  const r=R3.domElement.getBoundingClientRect(), nx=(e.clientX-r.left)/r.width*2-1, ny=-(e.clientY-r.top)/r.height*2+1;
+  const o=cam.position, d=new THREE.Vector3(nx,ny,.5).unproject(cam).sub(o).normalize(); if (d.z>=-1e-6) return null;
+  const k=-o.z/d.z; return [o.x+d.x*k, o.y+d.y*k]; }
+function elevationAt(bm, x, y){
+  const D=bm&&bm.dem; if (!D) return null; const [bx0,by0]=bm.bounds, i=(x-bx0)/D.step, j=(y-by0)/D.step;
+  if (i<0||j<0||i>D.w-1||j>D.h-1) return null; const i0=Math.floor(i), j0=Math.floor(j), i1=Math.min(D.w-1,i0+1), j1=Math.min(D.h-1,j0+1), fx=i-i0, fy=j-j0, Z=(a,b)=>D.z[b*D.w+a];
+  return (Z(i0,j0)*(1-fx)+Z(i1,j0)*fx)*(1-fy)+(Z(i0,j1)*(1-fx)+Z(i1,j1)*fx)*fy; }
+const fmtM = v => v.toLocaleString('en-US',{minimumFractionDigits:1, maximumFractionDigits:1}).replace(/,/g,' ');
+function fmtLL(lon, lat){ return `${Math.abs(lat).toFixed(5)}° ${lat<0?'S':'N'} · ${Math.abs(lon).toFixed(5)}° ${lon<0?'W':'E'}`; }
+function mapHUD(){
+  const el=$('maphud'); if (!el) return; if (VIEW!=='site' || GR.on){ el.hidden=true; return; } el.hidden=false;
+  const s=S.site, g=s.geo, bm=basemapOf(s), w=R3.domElement.clientWidth, h=R3.domElement.clientHeight;
+  const scr = (x,y) => { const v=new THREE.Vector3(x,y,0).project(cam); return [(v.x+1)/2*w, (1-v.y)/2*h]; };
+  const a=scr(ORB.cx,ORB.cy), b=scr(ORB.cx+100,ORB.cy), c=scr(ORB.cx,ORB.cy+100);
+  const pxm=Math.hypot(b[0]-a[0],b[1]-a[1])/100, nice=[1,2,5,10,20,50,100,200,500,1000,2000].find(m => m*pxm>=70) || 2000, bar=Math.round(nice*pxm);
+  const ang=Math.atan2(c[0]-a[0], -(c[1]-a[1]))*180/Math.PI;
+  const where = g ? esc(g.crsName) : s._imported ? L('Local site grid from your files: no real-world position','来自您文件的本地场地格网：无真实位置') : L('Local site grid · synthetic example, no real location','本地场地格网 · 合成示例，无真实位置');
+  let cur='';
+  if (HUD.x!=null){
+    const ll = g ? ETE_AUDIT.toLonLat(g, HUD.x, HUD.y) : null, z=elevationAt(bm, HUD.x, HUD.y);
+    cur = g ? `E ${fmtM(g.origin[0]+HUD.x)} · N ${fmtM(g.origin[1]+HUD.y)}${ll?' · '+fmtLL(ll[0],ll[1]):''}${z!=null?` · ${L('height','高程')} ${z.toFixed(0)} m`:''}`
+            : `x ${HUD.x.toFixed(1)} m · y ${HUD.y.toFixed(1)} m`;
+  }
+  const north = g && g.convergence!=null ? L(`Grid north · true north ${Math.abs(g.convergence).toFixed(2)}° ${g.convergence>0?'east':'west'}`,`格网北 · 真北偏${g.convergence>0?'东':'西'} ${Math.abs(g.convergence).toFixed(2)}°`)
+    : g && /stere/.test(g.crs) ? L('Grid north: the 0° meridian','格网北：0° 经线') : L('Grid north','格网北');
+  el.innerHTML = `<div class="mh-n" style="transform:rotate(${ang.toFixed(1)}deg)" title="${esc(north)}"><svg viewBox="0 0 20 28" width="16" height="22"><path d="M10 1 L17 26 L10 20 L3 26 Z" fill="#141418"/><path d="M10 1 L10 20 L3 26 Z" fill="#fff" stroke="#141418" stroke-width=".8"/></svg></div>
+    <div class="mh-b"><div class="mh-bar" style="width:${bar}px"></div><span>${nice>=1000?nice/1000+' km':nice+' m'}</span></div>
+    <div class="mh-t"><b>${where}</b>${g?` · ${L('origin','原点')} E ${fmtM(g.origin[0])} N ${fmtM(g.origin[1])}`:''}<br><span class="mono">${cur||L('Move over the map for coordinates','在地图上移动以读取坐标')}</span><br><span>${esc(north)}</span>${bm?`<br><span class="mh-a">${esc(LL(bm.attr))}</span>`:''}</div>`;
 }
 function readImage(file){ const r=new FileReader(); r.onload = () => { GROUND_IMG={site:S.site.id, url:r.result}; const keep={...ORB}; buildScene(); Object.assign(ORB,keep); updateScene(); toast(L('Imagery placed on the site extent, north up','影像已按场地范围放置，北向朝上')); }; r.readAsDataURL(file); }
 
@@ -1415,7 +1490,7 @@ function vxPanel(){
     <p>${L('φ is the kernel\'s signed clearance at every point. The surface is where it crosses zero: the edge of what the law permits right now.','φ 是内核在每一点的有符号净空。曲面是它越过零的地方：此刻法律所允许范围的边界。')}</p>`;
 }
 
-const ALL_TABS = ['verdict','run','assets','review','route','habitat','stack','field','model','test','learn','impact','chip','evidence','intent','contest','pilot'];
+const ALL_TABS = ['site','verdict','run','assets','review','route','habitat','stack','field','model','test','learn','impact','chip','evidence','intent','contest','pilot'];
 const RVV = [['Scalar',155.64],['VLEN 128',10.31],['VLEN 256',5.62],['VLEN 512',3.31],['VLEN 1024',2.19]];
 /* ───────────────────────── panels ───────────────────────── */
 const $ = id => document.getElementById(id);
@@ -1485,8 +1560,9 @@ function paneSite(){
    <div class="sec"><span class="cap">${L('Load your own site','载入您自己的场地')}</span>
     <p style="font-size:14px">${L('Drop a GeoJSON of zones and, optionally, a CSV movement log. Files are read in this browser and never leave it.','拖入分区 GeoJSON，以及可选的 CSV 运动日志。文件只在本浏览器中读取，不会离开本机。')}</p>
     <div class="drop" id="drop">${L('Drop .geojson, .csv, or a north-up satellite image or orthophoto of the site here, or','把 .geojson、.csv 或场地北向朝上的卫星影像/正射影像拖到这里，或')} <label style="text-decoration:underline;cursor:pointer">${L('choose files','选择文件')}<input type="file" id="fileIn" accept=".geojson,.json,.csv,image/png,image/jpeg" multiple hidden></label></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px"><label style="font-size:13px">${L('Coordinates','坐标')} <select id="impCrs"><option value="auto">${L('Auto: as the file declares, else longitude/latitude, else local metres','自动：按文件声明，否则经纬度，否则本地米制')}</option><option value="EPSG:4326">${L('Longitude/latitude · WGS 84 (EPSG:4326)','经纬度 · WGS 84（EPSG:4326）')}</option><option value="EPSG:3857">Web Mercator (EPSG:3857)</option><option value="epsg">${L('UTM zone: EPSG code…','UTM 分带：EPSG 代码…')}</option><option value="local">${L('Local metres, no real position','本地米制，无真实位置')}</option></select></label><input id="impEpsg" placeholder="EPSG:25831" size="11" hidden></div>
     <div class="row"><button class="btn small" type="button" id="tplGeo">${L('Copy GeoJSON template','复制 GeoJSON 模板')}</button><button class="btn small" type="button" id="tplCsv">${L('Copy CSV template','复制 CSV 模板')}</button></div>
-    <p class="note">${L('GeoJSON properties: name, layer (org, eng, elec, carbon, sov, hum, net, bots, hitl, mine), kind (keepout or keepin), setback_m, band_m, z0, z1, applies, cite, source (law, site or assumed). Coordinates in metres, or longitude and latitude, which are projected to a local metric frame. CSV columns: t, agent, type, x, y, z, r.','GeoJSON 属性：name、layer、kind（keepout 或 keepin）、setback_m、band_m、z0、z1、applies、cite、source（law、site 或 assumed）。坐标单位为米，或经纬度（将投影到本地米制坐标）。CSV 列：t、agent、type、x、y、z、r。')}</p>
+    <p class="note">${L('GeoJSON properties: name, layer (org, eng, elec, carbon, sov, hum, net, bots, hitl, mine), kind (keepout or keepin), setback_m, band_m, z0, z1, applies, cite, source (law, site or assumed). Coordinates in longitude/latitude (the GeoJSON standard), Web Mercator, a UTM zone, or local metres; real-world coordinates are held in their UTM zone and the evidence records the system. CSV columns: t, agent, type, x, y (or lon, lat), z, r, and optionally model, action, reason.','GeoJSON 属性：name、layer、kind（keepout 或 keepin）、setback_m、band_m、z0、z1、applies、cite、source（law、site 或 assumed）。坐标单位为米，或经纬度（将投影到本地米制坐标）。CSV 列：t、agent、type、x、y、z、r。')}</p>
     <div id="importMsg"></div></div>`;
   wireImport();
 }
@@ -1533,7 +1609,7 @@ async function recBox(tamper){
    <div class="row"><button class="btn small" type="button" id="tamper">${tamper?L('Restore record','恢复记录'):L('Edit clearance by +1 m','把净空改大 1 米')}</button></div>`;
   $('tamper').onclick = () => recBox(!tamper);
 }
-function bundle(){ const E=S.ev; return {format:'ete.evidence.v1', site:S.site.id, rulepack_sha256:E.pack, created:E.at, root:E.root, head:E.head,
+function bundle(){ const E=S.ev; return {format:'ete.evidence.v1', site:S.site.id, rulepack_sha256:E.pack, created:E.at, root:E.root, head:E.head, geo:E.geo,
   signature:{alg:'ECDSA-P256-SHA256', sig:E.sig, publicKey:E.jwk},
   records:E.recs.map((r,i) => ({...r, salt:E.salts[i], commitment:E.leaves[i]})), forms: COMP.forms ? {root:COMP.forms.root, chained_leaves:COMP.forms.leaves} : null, voxels: VX.log ? {root:VX.log.root, grid:[VX.nx,VX.ny,VX.nz], chained_leaves:VX.log.leaves} : null}; }
 async function verifyBundle(txt){
@@ -1664,7 +1740,7 @@ document.addEventListener('click', e => { const el=e.target.closest('[data-pick]
 function refreshLive(){ updateScene(); drawStrip(); if (S.tab==='verdict') inspector(); if (S.tab==='run') paneRun(); if (S.tab==='evidence') recBox(); if (S.tab==='intent') ETE_INTENT.live(); if (S.tab==='chip') paneChip(); if (S.ltab==='layers') paneLayers(); else markSel('pane-site'); }
 function markSel(p){ document.querySelectorAll('#'+p+' [data-pick]').forEach(li => li.classList.toggle('on', !!S.sel && li.dataset.pick===S.sel.kind+':'+S.sel.id)); }
 function showTab(t){ S.tab=t; for (const n of ALL_TABS){ $('tab-'+n).setAttribute('aria-selected', n===t); $('pane-'+n).hidden = n!==t; }
-  ({verdict:inspector, run:paneRun, impact:paneImpact, chip:paneChip, evidence:paneEvidence, intent:()=>ETE_INTENT.pane(), contest:paneContest, pilot:panePilot, test:()=>paneTest(), learn:()=>paneLearn(), review:()=>paneReview(), field:()=>paneField(), assets:()=>paneAssets(), model:()=>paneModel(), route:()=>paneRoute(), habitat:()=>paneHabitat(), stack:()=>paneStack()})[t](); }
+  ({site:paneSite, verdict:inspector, run:paneRun, impact:paneImpact, chip:paneChip, evidence:paneEvidence, intent:()=>ETE_INTENT.pane(), contest:paneContest, pilot:panePilot, test:()=>paneTest(), learn:()=>paneLearn(), review:()=>paneReview(), field:()=>paneField(), assets:()=>paneAssets(), model:()=>paneModel(), route:()=>paneRoute(), habitat:()=>paneHabitat(), stack:()=>paneStack()})[t](); }
 function showLeft(t){ S.ltab=t; for (const n of ['layers','site']){ $('ltab-'+n).setAttribute('aria-selected', n===t); $('pane-'+n).hidden = n!==t; }
   ({layers:paneLayers, site:paneSite})[t](); }
 for (const n of ALL_TABS) $('tab-'+n).onclick = () => showTab(n);
@@ -1685,13 +1761,13 @@ function fillSites(){ const cur=S.site?S.site.id:SITES[0].id; $('sitePills').inn
 $('sitePills').addEventListener('change', e => { if (e.target.id!=='siteSel') return; loadSite(SITES.find(s => s.id===e.target.value)).then(fillSites); });
 
 /* ───────────────────────── import ───────────────────────── */
-const TPL_GEO = {type:'FeatureCollection', features:[
+const TPL_GEO = {type:'FeatureCollection', crs:{type:'name', properties:{name:'local'}}, features:[
  {type:'Feature', properties:{name:'Tank farm', layer:'hum', kind:'keepout', setback_m:30, band_m:6, z0:0, z1:20, applies:['agv'], cite:'Seveso III Directive 2012/18/EU, Art. 13', source:'assumed'}, geometry:{type:'Polygon', coordinates:[[[160,90],[220,90],[220,140],[160,140],[160,90]]]}},
  {type:'Feature', properties:{name:'AGV lane', layer:'bots', kind:'keepin', setback_m:0, band_m:1.5, z0:0, z1:6, applies:['agv'], cite:'Terminal traffic plan', source:'site'}, geometry:{type:'Polygon', coordinates:[[[10,40],[150,40],[150,62],[10,62],[10,40]]]}}]};
 const TPL_CSV = 't,agent,type,x,y,z,r\n0,AGV-01,agv,14,51,0,1.6\n10,AGV-01,agv,90,51,0,1.6\n20,AGV-01,agv,150,60,0,1.6\n30,AGV-01,agv,150,90,0,1.6\n';
 let PENDING = {geo:null, csv:null};
 function wireImport(){
-  const d=$('drop'), fi=$('fileIn');
+  const d=$('drop'), fi=$('fileIn'); if ($('impCrs')) $('impCrs').onchange = () => { $('impEpsg').hidden = $('impCrs').value!=='epsg'; };
   ['dragenter','dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.add('over'); }));
   ['dragleave','drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove('over'); }));
   d.addEventListener('drop', e => readFiles(e.dataTransfer.files)); fi.onchange = () => readFiles(fi.files);
@@ -1705,43 +1781,60 @@ async function readFiles(files){
     if (/\.csv$/i.test(f.name)) PENDING.csv = txt; else { try { PENDING.geo = JSON.parse(txt); } catch(e){ notes.push(L(`${f.name} is not valid JSON.`, `${f.name} 不是有效的 JSON。`)); } } }
   if (![...files].some(f=>!/^image\//.test(f.type))) return;
   if (!PENDING.geo){ msg.innerHTML = `<p class="bad">${esc(notes.join(' ') || L('Add a GeoJSON of zones to build a site.','请加入分区 GeoJSON 以生成场地。'))}</p>`; return; }
-  try { const site = siteFromImport(PENDING.geo, PENDING.csv); SITES.push(site); await loadSite(site); fillSites();
+  try { const sel=$('impCrs'), crsOpt = !sel ? 'auto' : sel.value==='epsg' ? ($('impEpsg').value.trim()||'auto') : sel.value; const site = siteFromImport(PENDING.geo, PENDING.csv, crsOpt); SITES.push(site); await loadSite(site); fillSites();
     toast(L(`Loaded ${site.zones.length} zones and ${site.agents.length} machines`, `已载入 ${site.zones.length} 个分区与 ${site.agents.length} 台机器`)); }
   catch(e){ msg.innerHTML = `<p class="bad">${esc(e.message)}</p>`; }
 }
-function siteFromImport(gj, csv){
+function siteFromImport(gj, csv, crsOpt){
   const feats = (gj.features||[]).filter(f => f.geometry && f.geometry.type==='Polygon');
   if (!feats.length) throw new Error(L('No Polygon features found in the GeoJSON.','GeoJSON 中没有找到 Polygon 要素。'));
-  let all = feats.flatMap(f => f.geometry.coordinates[0]);
-  const geo = all.every(([x,y]) => Math.abs(x)<=180 && Math.abs(y)<=90) && Math.max(...all.map(p=>Math.abs(p[0]))) > 0.0 && (Math.max(...all.map(p=>p[0]))-Math.min(...all.map(p=>p[0]))) < 1;
-  let proj = p => p;
-  if (geo){ const lon0=Math.min(...all.map(p=>p[0])), lat0=Math.min(...all.map(p=>p[1])), k=111320, kx=k*Math.cos(lat0*Math.PI/180); proj = ([x,y]) => [(x-lon0)*kx, (y-lat0)*k]; }
-  const zones = feats.map((f,i) => { const p=f.properties||{}, pts=f.geometry.coordinates[0].slice(0,-1).map(proj);
+  const all = feats.flatMap(f => f.geometry.coordinates[0]);
+  // Which coordinates? Chosen in the dialog, else declared in the file (GeoJSON "crs"), else the GeoJSON standard
+  // (RFC 7946: longitude/latitude), unless read that way the site would span more than 50 km: then local metres.
+  const declared = gj.crs && gj.crs.properties && gj.crs.properties.name;
+  const asked = crsOpt && crsOpt!=='auto' ? crsOpt : declared;
+  let input = asked ? ETE_AUDIT.parseCRS(asked) : null, how = crsOpt && crsOpt!=='auto' ? 'chosen' : declared ? 'declared' : 'auto';
+  if (asked && !input) throw new Error(L(`Unsupported coordinate system “${asked}”. Use longitude/latitude (EPSG:4326), Web Mercator (EPSG:3857), a UTM zone (EPSG:326xx, 327xx or ETRS89 258xx) or local metres.`, `不支持的坐标系“${asked}”。请使用经纬度（EPSG:4326）、Web 墨卡托（EPSG:3857）、UTM 分带（EPSG:326xx、327xx 或 ETRS89 258xx）或本地米制。`));
+  if (!input){
+    input = {kind:'local'};
+    if (all.every(([x,y]) => Math.abs(x)<=180 && Math.abs(y)<=90)){ try { const P=ETE_AUDIT.importProjection({kind:'lonlat'}, all), q=all.map(P.fwd);
+      if (Math.max(...q.map(p=>p[0]))-Math.min(...q.map(p=>p[0]))<50000 && Math.max(...q.map(p=>p[1]))-Math.min(...q.map(p=>p[1]))<50000) input={kind:'lonlat', code:'EPSG:4326'}; } catch(e){} }
+  }
+  if (input.kind==='moonsp') input={kind:'local'};
+  const P = ETE_AUDIT.importProjection(input, all);
+  const projected = feats.map(f => f.geometry.coordinates[0].slice(0,-1).map(P.fwd));
+  const zones = feats.map((f,i) => { const p=f.properties||{}, pts=projected[i];
     const layer = LAYERS.some(l=>l[0]===p.layer) ? p.layer : 'org';
     return {id:'z'+i, name:[p.name||('Zone '+(i+1)), p.name||('分区 '+(i+1))], layer, kind: p.kind==='keepin'?'keepin':'keepout', shape:{t:'poly', pts},
       z:[+p.z0||0, p.z1!=null?+p.z1:20], d:+p.setback_m||0, band:p.band_m!=null?+p.band_m:2, applies: Array.isArray(p.applies)?p.applies:['agv','robot','truck','drone'],
       cite:[p.cite||'Citation not given', p.cite||'未提供引用'], src:{kind:['law','site','assumed'].includes(p.source)?p.source:'assumed', note:[p.source?'From your file':'No source given: treated as assumed', p.source?'来自您的文件':'未提供来源：按假设处理']}}; });
   const agents = [];
   if (csv){ const lines=csv.trim().split(/\r?\n/), head=lines.shift().split(',').map(s=>s.trim().toLowerCase()), ix=n=>head.indexOf(n);
-    if (ix('t')<0||ix('agent')<0||ix('x')<0||ix('y')<0) throw new Error(L('The CSV needs the columns t, agent, x and y.','CSV 需要 t、agent、x、y 列。'));
+    if (ix('x')<0 && ix('lon')>=0){ if (input.kind!=='lonlat') throw new Error(L('The CSV gives lon and lat, but the zones are not in longitude/latitude. Use the same coordinates in both files.','CSV 使用 lon 与 lat，但分区不是经纬度。两个文件须使用相同坐标。')); head[ix('lon')]='x'; head[ix('lat')]='y'; }
+    if (ix('t')<0||ix('agent')<0||ix('x')<0||ix('y')<0) throw new Error(L('The CSV needs the columns t, agent and x, y (or lon, lat).','CSV 需要 t、agent 与 x、y（或 lon、lat）列。'));
     const by={}; lines.forEach((ln, li) => { const c=ln.split(','); const id=c[ix('agent')]; if(!id) return;
       const num = n => ix(n)>=0 && c[ix(n)]!=null && c[ix(n)].trim()!=='' ? +c[ix(n)] : null, t=num('t'), x=num('x'), y=num('y'), z=num('z'), r=num('r');
       if (![t,x,y].every(Number.isFinite) || (z!=null && !Number.isFinite(z)) || (r!=null && !(r>0)))   // NaN would otherwise evaluate as a pass
         throw new Error(L(`Row ${li+2}: t, x and y must be numbers, and z and r too if given (r above zero).`, `第 ${li+2} 行：t、x、y 必须是数字；若给出 z 与 r 也须是数字（r 大于零）。`));
-      const xy=geo?proj([x,y]):[x,y], a=(by[id] = by[id] || {id, type:(ix('type')>=0&&c[ix('type')])||'agv', r: r||1, track:[], context:{}});
+      const xy=P.fwd([x,y]), a=(by[id] = by[id] || {id, type:(ix('type')>=0&&c[ix('type')])||'agv', r: r||1, track:[], context:{}});
       a.track.push([t, xy[0], xy[1], z||0]);
       const ctx={}; for (const k of ['model','action','reason']) if (ix(k)>=0 && c[ix(k)] && c[ix(k)].trim()) ctx[k]=c[ix(k)].trim();
       if (Object.keys(ctx).length) a.context[t]=ctx; });
     for (const a of Object.values(by)){ a.track.sort((p,q)=>p[0]-q[0]);
       if (a.track.some((p,i)=>i && p[0]===a.track[i-1][0])) throw new Error(L(`${a.id}: two samples share the same time.`, `${a.id}：两个样本时间相同。`));
       agents.push(a); } }
+  // local frame: the projected grid minus a round origin, so local metres stay small and exact
+  const geo = P.crs ? (() => { const E=Math.floor(Math.min(...projected.flat().map(p=>p[0]))/10)*10, N=Math.floor(Math.min(...projected.flat().map(p=>p[1]))/10)*10;
+    for (const z of zones) z.shape.pts=z.shape.pts.map(([x,y])=>[x-E, y-N]); for (const a of agents) a.track=a.track.map(([t,x,y,z])=>[t,x-E,y-N,z]);
+    const g={crs:P.crs, crsName:ETE_AUDIT.crsName(ETE_AUDIT.parseCRS(P.crs)), origin:[E,N], input:input.code, how}; g.convergence=ETE_AUDIT.convergence(g); return g; })() : null;
   const xs=zones.flatMap(z=>z.shape.pts.map(p=>p[0])).concat(agents.flatMap(a=>a.track.map(p=>p[1]))), ys=zones.flatMap(z=>z.shape.pts.map(p=>p[1])).concat(agents.flatMap(a=>a.track.map(p=>p[2])));
   const ext=[Math.min(...xs)-10, Math.min(...ys)-10, Math.max(...xs)+10, Math.max(...ys)+10];
   if (!agents.length){ const y=(ext[1]+ext[3])/2; agents.push({id:'PROBE', type:'agv', r:1, track:[[0,ext[0]+5,y,0],[60,ext[2]-5,y,0]]}); }
   const T = Math.max(10, ...agents.map(a=>a.track[a.track.length-1][0]));
   return {id:'import'+SITES.length, _imported:true, name:['Your site','您的场地'], extent:ext, T, dt: T>300?2:0.5,
-    blurb:[`${zones.length} zones and ${agents.length} machine tracks from your files${geo?', projected from longitude and latitude to a local metric frame':''}. Distances without a source are treated as assumed.`, `来自您文件的 ${zones.length} 个分区与 ${agents.length} 条机器轨迹${geo?'，已由经纬度投影为本地米制坐标':''}。未注明来源的距离按假设处理。`],
-    zones, hazards:[], agents, egress:null};
+    blurb:[`${zones.length} zones and ${agents.length} machine tracks from your files, ${geo?`read as ${input.code==='EPSG:4326'?'longitude/latitude (WGS 84)':input.code} (${how}) and held in ${geo.crsName}, local origin E ${geo.origin[0]} N ${geo.origin[1]}`:`read as local metres (${how}): no real-world position`}. Distances without a source are treated as assumed.`,
+           `来自您文件的 ${zones.length} 个分区与 ${agents.length} 条机器轨迹，${geo?`按 ${input.code==='EPSG:4326'?'经纬度（WGS 84）':input.code} 读取（${how}），以 ${geo.crsName} 保存，本地原点 E ${geo.origin[0]} N ${geo.origin[1]}`:`按本地米制读取（${how}）：无真实位置`}。未注明来源的距离按假设处理。`],
+    zones, hazards:[], agents, egress:null, geo};
 }
 
 
@@ -2205,11 +2298,6 @@ loadSite = async function(site){ const r=await _loadSiteFd(site); FD.src=FD.src;
 /* Grid view: several readings of the same moment side by side, plus satellite / GIS imagery and a camera tile. */
 const GR={on:false, cols:3, tiles:['comp','sig','field','site','gis','cam'], cam:'pov', stream:null, camURL:'', gisFile:null, gisOpacity:0.55, raf:0, last:0};
 const GRV={comp:['Composition','构成'],sig:['Signature','号差'],field:['Field 3D','三维场'],voxel:['Voxel','体素'],site:['Site 3D','场地'],gis:['Imagery · GIS','影像 · GIS'],cam:['Camera','摄像'],plan:['Plan','平面']};
-const GRGEO={bcn:{anchor:[41.3740,2.1795], src:'pnoa'}};          // local (0,0) → lat, lon; x east, y north (illustrative placement)
-function grGeo(){ return GRGEO[S.site.id]||null; }
-function grLL(x,y){ const g=grGeo(), R=6371008.8, [a,o]=g.anchor; return [a + y/R*180/Math.PI, o + x/(R*Math.cos(a*Math.PI/180))*180/Math.PI]; }
-function grWMS(){ const e=S.site.extent, [la0,lo0]=grLL(e[0],e[1]), [la1,lo1]=grLL(e[2],e[3]), W=1000, H=Math.round(W*(e[3]-e[1])/(e[2]-e[0]));
-  return `https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:4326&BBOX=${Math.min(la0,la1)},${Math.min(lo0,lo1)},${Math.max(la0,la1)},${Math.max(lo0,lo1)}&WIDTH=${W}&HEIGHT=${H}&FORMAT=image/jpeg`; }
 function grFit(src, dst){ const c=dst.getContext('2d'), W=dst.width, H=dst.height; c.fillStyle='#fff'; c.fillRect(0,0,W,H); if (!src.width) return;
   const s=Math.min(W/src.width, H/src.height), w=src.width*s, h=src.height*s; c.drawImage(src,(W-w)/2,(H-h)/2,w,h); }
 function grAgent(){ return (S.site.review&&S.site.review.agent)||(S.site.agents.find(a=>a.type!=='vessel')||S.site.agents[0]).id; }
@@ -2238,13 +2326,13 @@ function grPlanSVG(withTrack){
     const p=rows[S.k].pose; s+=`<circle cx="${p[1]}" cy="${p[2]}" r="7" fill="#fff" stroke="#141418" stroke-width="2.5"/>`; }
   return s+'</g>'; }
 function grTileBody(mode,i){
-  if (mode==='gis'){ const g=grGeo(), e=S.site.extent, vb=`${e[0]} ${e[1]} ${e[2]-e[0]} ${e[3]-e[1]}`;
-    const img = GR.gisFile || (g&&g.src==='pnoa' ? grWMS() : '');
-    return `<div class="gr-gis"><svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${img?`<image href="${img}" x="${e[0]}" y="${e[1]}" width="${e[2]-e[0]}" height="${e[3]-e[1]}" preserveAspectRatio="none" onerror="this.parentNode.parentNode.querySelector('.gr-miss').hidden=false"/>`:''}
+  if (mode==='gis'){ const bm=basemapOf(S.site), e=S.site.extent, vb=`${e[0]} ${e[1]} ${e[2]-e[0]} ${e[3]-e[1]}`;
+    const img = GR.gisFile || (bm ? bm.img : ''), ib = GR.gisFile ? e : bm ? bm.bounds : e;
+    return `<div class="gr-gis"><svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${img?`<image href="${img}" x="${ib[0]}" y="${e[1]+e[3]-ib[3]}" width="${ib[2]-ib[0]}" height="${ib[3]-ib[1]}" preserveAspectRatio="none" onerror="this.parentNode.parentNode.querySelector('.gr-miss').hidden=false"/>`:''}
       <rect x="${e[0]}" y="${e[1]}" width="${e[2]-e[0]}" height="${e[3]-e[1]}" fill="#fff" opacity="${1-GR.gisOpacity}"/>${grPlanSVG(true)}</svg>
-      <p class="gr-miss" ${img?'hidden':''}>${L(img?'Imagery could not load here. It loads on the hosted studio, or drop an orthophoto.':'No georeference for this site. Drop a north-up orthophoto.','此处无法载入影像；托管版可载入，或拖入正射影像。')}</p>
+      <p class="gr-miss" ${img?'hidden':''}>${L('No map for this site: it is synthetic. Drop a north-up orthophoto of your own site.','此场地为合成示例，没有地图。可拖入您自己场地的北向正射影像。')}</p>
       <div class="gr-ctl"><label>${L('Imagery','影像')} <input type="range" min="0" max="1" step="0.05" value="${GR.gisOpacity}" data-gro></label><label class="gr-file">${L('Orthophoto…','正射影像…')}<input type="file" accept="image/*" data-grf hidden></label></div>
-      <p class="gr-attr">${GR.gisFile?L('Your image','你的影像'):g&&g.src==='pnoa'?'PNOA © Instituto Geográfico Nacional, CC BY 4.0':''}${g?L(' · rules placed illustratively',' · 规则位置为示意'):''}</p></div>`; }
+      <p class="gr-attr">${GR.gisFile?L('Your image','你的影像'):bm?esc(LL(bm.attr))+' · '+esc(S.site.geo.crsName):''}</p></div>`; }
   if (mode==='cam'){ return `<div class="gr-cam">${GR.cam==='pov'?`<canvas data-grc="${i}"></canvas>`:`<video data-grv autoplay muted playsinline loop></video>`}
       <div class="gr-hud" data-grh>${grHUD()}</div>
       <div class="gr-ctl"><select data-grcam><option value="pov"${GR.cam==='pov'?' selected':''}>${L('Craft view (3D)','载具视角（三维）')}</option><option value="device"${GR.cam==='device'?' selected':''}>${L('Device camera','本机摄像头')}</option><option value="file"${GR.cam==='file'?' selected':''}>${L('Video file','视频文件')}</option><option value="url"${GR.cam==='url'?' selected':''}>${L('Stream URL','视频流地址')}</option></select>
@@ -2280,7 +2368,7 @@ function grRender(now){
     document.querySelectorAll('#grid .gr-gis svg').forEach(svg=>{ const g=svg.querySelector('g'); if (g) g.outerHTML=grPlanSVG(true); }); };
   if (now) return go(); if (GR.raf) return; const wait=Math.max(0,140-(performance.now()-GR.last)); GR.raf=setTimeout(()=>requestAnimationFrame(go), wait);
 }
-function grOn(){ GR.on=true; document.getElementById('grid').hidden=false; ['gl','comp','labels'].forEach(id=>document.getElementById(id).style.visibility='hidden');
+function grOn(){ GR.on=true; document.getElementById('grid').hidden=false; document.getElementById('maphud').hidden=true; ['gl','comp','labels'].forEach(id=>document.getElementById(id).style.visibility='hidden');
   document.querySelector('.opts').style.display='none'; document.getElementById('probe').hidden=true; document.querySelector('.hint').style.display='none';
   for (const id of ['vComp','vSig','vField','vVox','vSite']) document.getElementById(id).classList.remove('on'); document.getElementById('vGrid').classList.add('on'); grBuild(); }
 const _setViewGr=setView;
