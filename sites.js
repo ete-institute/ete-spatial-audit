@@ -8,21 +8,21 @@ const BCN_SITE = (() => {
   const v=1.0, lane=20;
   const box={x0:120,y0:90,x1:330,y1:250};                      // authorised test box inside the basin (assumed)
   const zones=[
-    {id:'testbox', name:['Authorised test area','授权测试区'], layer:'sov', kind:'keepin', applies:['boat'], z:[0,10], d:0, band:6,
+    {id:'testbox', name:['Trial boundary','授权测试区'], layer:'sov', kind:'keepin', applies:['boat'], z:[0,10], d:0, band:6,
      shape:{t:'poly', pts:[[40,10],[80,10],[80,95],[box.x0,95],[box.x0,box.y0],[box.x1,box.y0],[box.x1,box.y1],[box.x0,box.y1],[box.x0,110],[40,110]]},
-     cite:['Port Authority test authorisation (sandbox): area and hours set per trial; service waters per Order FOM/1684/2016','港务局测试授权（沙盒）：每次试验设定区域与时间；服务水域依 FOM/1684/2016 号令'], src:A('Area assumed until the authorisation is issued','授权签发前区域为假设')},
+     cite:['Simulation boundary · No authorisation supplied','港务局测试授权（沙盒）：每次试验设定区域与时间；服务水域依 FOM/1684/2016 号令'], src:A('Area assumed until the authorisation is issued','授权签发前区域为假设')},
     {id:'channel', name:['Navigation channel · Port Control traffic','航道 · 港口管制交通'], layer:'sov', kind:'keepout', applies:['boat'], z:[0,30], d:10, band:15,
      shape:{t:'rect', x0:360, y0:-20, x1:460, y1:420},
-     cite:['Ordinance for the coordination of maritime port traffic, Port of Barcelona (2018); Barcelona Port Control coordinates traffic in service waters','巴塞罗那港海上港口交通协调条例（2018）；巴塞罗那港口管制协调服务水域交通'], src:A('Channel edge illustrative; 10 m setback assumed','航道边界示意；10 米退距为假设')},
+     cite:['Barcelona traffic ordinance §2.12.3 · Crossing context only','巴塞罗那港海上港口交通协调条例（2018）；巴塞罗那港口管制协调服务水域交通'], src:A('Channel edge illustrative; 10 m setback assumed','航道边界示意；10 米退距为假设')},
     {id:'berthA', name:['Moored vessel · berth A','靠泊船舶 · A 泊位'], layer:'eng', kind:'keepout', applies:['boat'], z:[0,40], d:15, band:10,
      shape:{t:'rect', x0:150, y0:262, x1:330, y1:292},
-     cite:['COLREG Rule 6 (safe speed and distance) and the trial conditions on stand-off from moored vessels','《国际海上避碰规则》第 6 条（安全航速与距离）及试验条件中与靠泊船舶的距离'], src:A('15 m stand-off assumed','15 米间距为假设')},
+     cite:['Barcelona traffic ordinance §2.11 · Safe speed context only','《国际海上避碰规则》第 6 条（安全航速与距离）及试验条件中与靠泊船舶的距离'], src:A('15 m stand-off assumed','15 米间距为假设')},
     {id:'bunker', name:['Bunkering point · hazardous operations','加油点 · 危险作业'], layer:'hum', kind:'keepout', applies:['boat'], z:[0,20], d:25, band:10,
      shape:{t:'circle', cx:345, cy:40, r:12},
-     cite:['Port hazardous-goods and bunkering safety distances, set by the Port Authority and Capitanía Marítima','港务局与海事局规定的危险品与加油作业安全距离'], src:A('25 m distance assumed','25 米距离为假设')},
+     cite:['Example bunkering control · Check the site plan','港务局与海事局规定的危险品与加油作业安全距离'], src:A('25 m distance assumed','25 米距离为假设')},
     {id:'quay', name:['Public quay edge · swimmers and rowers','公共码头边缘 · 游泳与划艇'], layer:'hum', kind:'keepout', applies:['boat'], z:[0,5], d:5, band:5,
      shape:{t:'rect', x0:-20, y0:300, x1:120, y1:420},
-     cite:['Port police and safety rules for recreational use of port waters','港口警察及港口水域娱乐使用安全规定'], src:A('Edge illustrative','边缘示意')},
+     cite:['Example quay clearance · Check local rules','港口警察及港口水域娱乐使用安全规定'], src:A('Edge illustrative','边缘示意')},
   ];
   // survey plan v0: in through the corridor, lawnmower lanes, one lane run long toward berth A, one leg cut across toward the channel
   const wps=[[60,20],[60,100],[box.x0+10,box.y0+10]];
@@ -37,14 +37,8 @@ const BCN_SITE = (() => {
     blurb:['A short harbour trial in Port Vell: NODE Engineering Club’s survey USV with radar and sonar runs lanes inside an authorised test area, next to a moored vessel, a bunkering point, the navigation channel and a public quay. Geometry is illustrative; distances marked assumed stand in for the conditions the Port Authority will write into the authorisation.',
            '旧港的短期港内试验：NODE Engineering Club 的测量无人艇携雷达与声呐，在授权测试区内按航线作业，邻近靠泊船舶、加油点、航道与公共码头。几何为示意；标为假设的距离代表港务局将写入授权的条件。'],
     review:{rule:'testbox', agent:'USV-NODE', start:'10:00', window:'09:00–13:00', dropout:[900,960], accuracy:2, gap:10,
-      clause:['“Condition 4. The survey vessel shall operate only within the area shown in Annex A, between 09:00 and 13:00, and shall keep clear of the navigation channel.”','“第 4 条。测量船只得在附件 A 所示区域内、09:00 至 13:00 之间作业，并须避让航道。”'],
-      issuer:['Port Authority test authorisation (placeholder)','港务局测试授权（占位）'],
-      part:['“only within the area shown in Annex A”','“只得在附件 A 所示区域内”'],
-      interp:['Keep-in polygon, 0 m setback, from the operator’s GIS','保持在内多边形，退距 0 米，取自运营方 GIS'],
-      approver:['Named port reviewer (to be agreed)','指定港口审查员（待定）'],
-      flag:['“Keep clear of the navigation channel” gives no distance. It stays uncoded and goes to the reviewer instead of an invented setback.','“避让航道”未给出距离。该部分不编码，交由审查员判断，而不是虚构退距。'],
-      versions:[{version:'1.0', effective:'2026-12-01 → 2026-12-15', change:['Initial Annex A','附件 A 初版']},
-                {version:'1.1', effective:'2026-12-10 → 2026-12-15', change:['Amendment 1: east edge moved from 330 m to 310 m for ferry works','修正 1：因渡轮工程，东边界由 330 米移至 310 米'], pts:[[40,10],[80,10],[80,95],[120,95],[120,90],[310,90],[310,250],[120,250],[120,110],[40,110]]}]},
+      versions:[{version:'1.0', effective:'2026-12-01 → 2026-12-15', change:['Simulated east edge at 330 m','附件 A 初版']},
+                {version:'1.1', effective:'2026-12-10 → 2026-12-15', change:['Simulated east edge at 310 m','修正 1：因渡轮工程，东边界由 330 米移至 310 米'], pts:[[40,10],[80,10],[80,95],[120,95],[120,90],[310,90],[310,250],[120,250],[120,110],[40,110]]}]},
     zones, hazards:[], plan:[], agents:[{id:'USV-NODE', type:'boat', r:0.8, track}, ferry], egress:null};
 })();
 
@@ -153,6 +147,32 @@ const MINE = {
   agents:[{id:'HT-03',type:'truck',r:3,track:[[0,20,76],[36,82,76],[60,128,90],[85,163,75],[110,200,62],[120,220,70]]},
     {id:'HT-12',type:'truck',r:3,track:[[0,216,70],[60,116,69],[120,22,72]]}]
 }
+const LUDERITZ_SITE = (() => {
+  const gw=180, gh=200, lane=30, X0=80, Y0=100, m=40, o=20, v=nodeSources.speed;
+  const grids=[]; const nm='ABCDEF'; let n=0;
+  for (let r=0;r<2;r++) for (let c=0;c<3;c++){ const x0=X0+c*(gw+lane), y0=Y0+r*(gh+lane);
+    grids.push({id:'grid'+nm[n], name:['Kelp canopy · Grid '+nm[n],'海藻冠层 · 网格 '+nm[n]], layer:'carbon', kind:'keepout', shape:{t:'rect',x0,y0,x1:x0+gw,y1:y0+gh}, z:[0,2], d:10, band:5, applies:['boat'],
+      cite:['NODE ASKET 2.0 · Kelp missions §1.3 · Proposed canopy exclusion','NODE ASKET 2.0 海藻任务 §1.3：冠层为禁入区，严禁进入（会缠住 76 毫米螺旋桨）'],
+      src:A('Position illustrative; 10 m padding is a simulation assumption','位置为示意；10 米缓冲为模拟假设')}); n++; }
+  const W=3*gw+2*lane, H=2*gh+lane, x1=X0+W, y1=Y0+H, cx=X0+W/2;
+  const fence={id:'area', name:['Proposed operating area','约定作业区'], layer:'org', kind:'keepin', applies:['boat'], z:[0,10], d:0, band:3,
+    shape:{t:'poly', pts:[[cx-30,0],[cx+30,0],[cx+30,Y0-m],[x1+m,Y0-m],[x1+m,y1+m],[X0-m,y1+m],[X0-m,Y0-m],[cx-30,Y0-m]]},
+    cite:['NODE ASKET 2.0 · Kelp missions §1.3 · Proposed farm and approach boundary','NODE ASKET 2.0 海藻任务 §1.3：地理围栏 = 农场外包多边形 + 进场通道'], src:A('To agree with Kelp Blue','待与 Kelp Blue 确认')};
+  // ASKET survey: in through the corridor, a ring 20 m out, every free lane, home. Nav2 target speed
+  const SW=[X0-o,Y0-o], SE=[x1+o,Y0-o], NE=[x1+o,y1+o], NW=[X0-o,y1+o], l1=X0+gw+lane/2, l2=X0+2*gw+lane*1.5, lh=Y0+gh+lane/2;
+  const wps=[[cx,4],[cx,Y0-o],SW,SE,NE,NW,SW,[l1,Y0-o],[l1,y1+o],[l2,y1+o],[l2,Y0-o],SE,[x1+o,lh],[X0-o,lh],SW,[cx,Y0-o],[cx,4]];
+  const track=[[0,...wps[0]]]; let t=0; for (let i=1;i<wps.length;i++){ t+=Math.hypot(wps[i][0]-wps[i-1][0],wps[i][1]-wps[i-1][1])/v; track.push([Math.round(t),...wps[i]]); }
+  const T=track.at(-1)[0];
+  // a harvest boat crossing the south edge as ASKET runs the ring
+  const tMeet=track[2][0]+ (cx-(X0-o))/v*0.6, xs=X0-260, ys=Y0-o-8, sp=2.5, t0=Math.max(0,Math.round(tMeet-((X0-o+(cx-(X0-o))*0.6)-xs)/sp));
+  const vessel={id:'HARVEST-1', type:'vessel', r:4, track:[[0,xs,ys],[t0,xs,ys],[t0+Math.round((x1+260-xs)/sp),x1+260,ys],[T,x1+260,ys]]};
+  return {id:'luderitz', name:['Kelp farm · Lüderitz','海藻农场 · 吕德里茨'], extent:[-40,-10,800,650], T, dt:10,
+    blurb:['Kelp Blue’s farm in Shearwater Bay, Namibia, with NODE Engineering Club’s ASKET 2.0 autonomous boat running a sonar survey. The kelp canopy is never entered; the 30 m lanes between grids leave little room beyond the 10 m keep-away. Grid positions are illustrative until Kelp Blue’s map is loaded.',
+           'Kelp Blue 位于纳米比亚 Shearwater 湾的海藻农场，NODE Engineering Club 的 ASKET 2.0 自主船正在执行声呐测量。海藻冠层严禁进入；网格间 30 米航道在 10 米保持距离之外余量很小。载入 Kelp Blue 地图前，网格位置为示意。'],
+    zones:[fence, ...grids], hazards:[], plan:[],
+    agents:[{id:'ASKET_02', type:'boat', r:nodeSources.radius, track}, vessel], egress:null};
+})();
+
 // A haul truck that switches its own LiDAR off before the bench and back on after it: no samples in between.
 const MINE_GAP = (() => {
   const track=[], context={}
@@ -161,11 +181,45 @@ const MINE_GAP = (() => {
   context[70]={action:'lidar_on', model:'haul-planner-3', reason:'Resume perception'}
   return {...MINE, id:'mine-gap', custom:true, T:110, agents:[{id:'HT-21', type:'truck', r:3, track, context}]}
 })()
+const OST9=['Outer Space Treaty Art. IX · due regard and consultation','外空条约第九条'];
+const MOON_SITE = {
+ id:'moon', name:['Lunar south pole base','月球南极基地'], context:'none', extent:[0,0,1600,1200], T:900, dt:5, lunar:true,
+ blurb:['A concept base near a permanently shadowed crater: habitat, solar array, comms mast, a landing pad, an ice study area and another operator\'s declared safety zone. A rover hauls ice; at 5 minutes a lander descends and its ejecta spreads.',
+        '永久阴影坑附近的概念基地：居住舱、太阳能阵列、通信塔、着陆场、冰区研究范围以及另一运营方申报的安全区。月球车运冰；第 5 分钟一架着陆器下降，喷溅扩散。'],
+ trace:['Concept layout. Distances are assumed until a mission declares them.','概念布局。在任务申报之前，距离均为假设值。'],
+ zones:[
+  {id:'hab', name:['Habitat','居住舱'], layer:'hum', kind:'keepout', shape:{t:'rect',x0:470,y0:470,x1:560,y1:530}, z:[0,8], d:15, band:10, applies:['rover'],
+   cite:['Outer Space Treaty Art. V (astronauts as envoys of mankind)','外空条约第五条 · 阿耳忒弥斯协定第 6 节（紧急援助）'], src:A('15 m rover stand-off','月球车退让 15 米')},
+  {id:'solar', name:['Solar array','太阳能阵列'], layer:'elec', kind:'keepout', shape:{t:'rect',x0:180,y0:700,x1:420,y1:880}, z:[0,10], d:10, band:8, applies:['rover'],
+   cite:['Illustrative power plan','任务电力方案（任务文件）'], src:A('10 m stand-off','10 米退让')},
+  {id:'mast', name:['Comms mast','通信塔'], layer:'net', kind:'keepout', shape:{t:'circle',cx:720,cy:900,r:12}, z:[0,30], d:5, band:5, applies:['rover'],
+   cite:['ITU Constitution Art. 45 (interference review)','国际电联《无线电规则》（频率协调）'], src:A('5 m stand-off','5 米退让')},
+  {id:'pad', name:['Landing pad','着陆场'], layer:'sov', kind:'keepout', shape:{t:'circle',cx:1240,cy:820,r:45}, z:[0,40], d:150, band:50, applies:['rover'],
+   cite:OST9, src:A('150 m from the pad edge throughout replay; ejecta reach is uncertain','下降时距场边 150 米；喷溅范围尚不确定')},
+  {id:'ice', name:['Ice study area','冰区研究范围'], layer:'mine', kind:'keepin', shape:{t:'poly',pts:[[860,120],[1240,140],[1300,380],[900,420]]}, z:[0,10], d:0, band:15, applies:[],
+   cite:['Outer Space Treaty Art. II (non-appropriation)','阿耳忒弥斯协定第 10 节（空间资源）· 外空条约第二条（不得据为己有）'], src:{kind:'assumed', note:['Area from the mission\'s declared operations','范围取自任务申报的作业区']}},
+  {id:'other', name:['Another operator\'s safety zone','另一运营方的安全区'], layer:'sov', kind:'keepout', shape:{t:'circle',cx:1460,cy:300,r:110}, z:[0,40], d:30, band:30, applies:['rover'],
+   cite:OST9, src:A('Declared radius; 30 m due-regard margin assumed','申报半径；假设 30 米适当顾及余量')},
+  {id:'lane', name:['Rover lane','月球车道'], layer:'bots', kind:'keepin', shape:{t:'poly',pts:[[540,480],[560,520],[900,330],[1280,330],[1280,280],[880,280]]}, z:[0,6], d:0, band:3, applies:[],
+   cite:['Illustrative traffic plan','任务交通方案（任务文件）'], src:{kind:'assumed', note:['From the mission plan','取自任务方案']}}
+ ],
+ plan:[
+  {id:'m1', a:'pad', b:'hab', min:1000, cite:OST9, src:'assumed'},
+  {id:'m2', a:'ice', b:'other', min:100, cite:OST9, src:'assumed'},
+  {id:'m3', a:'pad', b:'solar', min:600, cite:['Mission safety plan: ejecta on arrays','任务安全方案：喷溅对阵列的影响'], src:'assumed'}
+ ],
+ hazards:[{id:'ejecta', name:['Lander ejecta (scenario)','着陆喷溅（情景）'], layer:'sov', c:[1240,820], t0:300, r0:45, rate:1.4, rmax:420, d:0,
+   cite:OST9, src:A('Spread from a scenario, not a plume model','扩散为情景假设，并非羽流模型')}],
+ agents:[{id:'ROVER-1', type:'rover', r:1.4, track:[[0,610,470],[120,800,380],[240,1000,320],[360,1180,300],[480,1290,320],[560,1320,360],[660,1180,320],[780,900,330],[900,620,470]]}],
+ egress:null
+};
 const presets = [
   {...BCN_SITE,title:'Port of Barcelona',desc:'Port Vell · Autonomous vessel trial',run:'BCN-024',agent:'USV-NODE',focus:1805},
   {...PORT,title:'Container terminal',desc:'Berth 04 · Automated cargo transfer',run:'AGV-007',agent:'AGV-07',focus:22.5},
   {...MINE,title:'Open-pit mine',desc:'North bench · Autonomous haulage',run:'MIN-016',agent:'HT-03',focus:60},
-  {...MINE_GAP,title:'Open-pit mine · sensor gap',desc:'North bench · LiDAR switched off by the truck',run:'MIN-017',agent:'HT-21',focus:42}
+  {...LUDERITZ_SITE,title:'Lüderitz kelp farm',desc:'Namibia · NODE ASKET 2.0 · M3 survey',run:'NAM-M3',agent:'ASKET_02',focus:2930,node:nodeSources},
+  {...MINE_GAP,title:'Open-pit mine · sensor gap',desc:'North bench · LiDAR switched off by the truck',run:'MIN-017',agent:'HT-21',focus:42},
+  {...MOON_SITE,title:'Lunar south pole',desc:'Concept architecture · Rover and landing site',run:'LUNA-01',agent:'ROVER-1',focus:550}
 ]
 const label=z=>z.name[0]
 const rules=s=>[...s.zones,...s.hazards]
@@ -223,10 +277,10 @@ function audit(s){
     }
   }
   all.sort((a,b)=>a.t-b.t)
-  const prev=new Map()
+  const prev=new Map(),lookup=new Map(s.agents.map(a=>[a.id,a]))
   for(const r of all){
     const last=prev.get(r.agent)
-    r.change=!last||last.v!==r.v||last.ref!==r.ref
+    r.change=!!lookup.get(r.agent)?.context?.[r.t]?.missing||!last||last.v!==r.v||last.ref!==r.ref
     prev.set(r.agent,r)
   }
   return all
@@ -303,7 +357,7 @@ function importSite(gj,csv,title){
     extent:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],T:Math.max(...agents.map(a=>a.track.at(-1)[0])),zones,hazards:[],agents}
 }
 function rulePack(s){
-  return {format:'ete.rulepack.v0',site:s.id,units:'m',version:s.version||'1.0',
+  return {format:'ete.rulepack.v0',references:references(s),layout:s.lunar?layoutChecks(s):undefined,node:s.node,frame:s.localFrame,site:s.id,units:'m',version:s.version||'1.0',
     rules:s.zones.map(z=>({id:z.id,name:label(z),layer:z.layer,kind:z.kind,geometry:z.shape,z:z.z,setback_m:z.d,band_m:z.band,applies:z.applies,cite:z.cite[0],source:z.src.kind})),
     hazards:s.hazards.map(h=>({id:h.id,name:label(h),layer:h.layer,centre:h.c,t0:h.t0,r0:h.r0,rate:h.rate,rmax:h.rmax,setback_m:h.d,band_m:4,cite:h.cite[0],source:h.src.kind}))}
 }
@@ -328,12 +382,17 @@ async function receipts(report){
 }
 async function checkWitness(bundle,witness){
   check(witness?.format==='ete.witness.v1'&&Array.isArray(witness.receipts)&&witness.receipts.length<=10000,'Invalid witness format.')
+  check(witness.run===bundle.report.run&&witness.site===bundle.report.site,'Receipts belong to a different run or site.')
+  check(witness.receipts.length>0&&Number.isInteger(witness.count)&&witness.count>0&&witness.receipts[0]?.seq===0&&witness.receipts.at(-1)?.seq===witness.count-1,'Incomplete witness endpoints.')
   const heads=await chainHeads(await leavesOf(bundle.report)),findings=[]
+  let prev=-1
   for(const r of witness.receipts){
-    check(Number.isInteger(r?.seq)&&r.seq>=0&&/^[a-f0-9]{64}$/.test(r.head),'Invalid witness receipt.')
+    check(Number.isInteger(r?.seq)&&r.seq>prev&&/^[a-f0-9]{64}$/.test(r.head),'Invalid witness receipt.')
+    prev=r.seq
     if(r.seq>=heads.length)findings.push({kind:'truncated',seq:r.seq,t:r.t,agent:r.agent,v:r.v})
     else if(heads[r.seq]!==r.head)findings.push({kind:'head_mismatch',seq:r.seq,t:r.t,agent:r.agent,v:r.v})
   }
+  if(heads.length>witness.count)findings.push({kind:'unwitnessed_tail',seq:witness.count})
   return {checked:witness.receipts.length,findings}
 }
 async function makeBundle(report){

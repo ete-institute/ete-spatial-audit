@@ -39,7 +39,7 @@ const time=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%6
 const tabs=['Summary','AI trace','Raw data']
 const navs={'Replay':'cube','Audit log':'list','Policies':'book','Evidence':'shield'}
 let s,rows,k,page=0,nav='Replay',tab=0,flat=false,map,zoom=1,ox=0,oy=0,drag,playing=false,raf,toastTimer,historyLog=[],storageKey,source
-const layers={route:true,zones:true,labels:true,fleet:true,field:false}
+const layers={route:true,zones:true,labels:true,fleet:true,field:false,volumes:false}
 const current=()=>rows[k]
 const machine=r=>s.agents.find(a=>a.id===r.agent)
 const rule=r=>rules(s).find(z=>z.id===r.ref)
@@ -57,6 +57,7 @@ function toast(t){
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',4000)
 }
 function modal(title,content){
+  $('modal').classList.toggle('research',false)
   pause();$('dialogTitle').textContent=title;html('body',content)
   if(!$('modal').open)$('modal').showModal()
 }
@@ -92,7 +93,7 @@ function strata(){
   }).join('')
   const blind=rows.filter(r=>r.gap)
   const gapRows=blind.length?'<div class="sec"><span class="cap">Blind spots · '+blind.length+'</span>'+blind.map(r=>'<button type="button" class="gapitem" data-act="jump-'+rows.indexOf(r)+'"><span>'+esc(r.agent)+' · '+esc(r.reason)+'</span>'+badge('UNKNOWN')+'<span class="mini">'+time(r.gap.from)+' → '+time(r.gap.to)+' · '+r.gap.silent_s+' s silent'+(r.gap.action?' · after '+esc(r.gap.action):'')+'</span></button>').join('')+'</div>':''
-  html('strata','<div class="cap" style="margin:0 0 6px 8px">10 layers · tap to open</div>'+layerRows+gapRows)
+  html('strata',btn('auditor','AI auditor','shield','primary autoAudit')+btn('intent','Intent shell','cube')+'<div class="cap"  style="margin:0 0 6px 8px">10 layers · tap to open</div>'+layerRows+gapRows)
 }
 function navigate(n){
   if(n==='Replay'&&nav==='Audit log')$('changes').checked=true
@@ -107,18 +108,18 @@ function navigate(n){
   if(n==='Evidence')evidence()
   window.scrollTo(0,0)
 }
-function fit(){zoom=1;ox=oy=0;transform()}
+function fit(){zoom=1;ox=oy=0;camera.yaw=.29;camera.tilt=.8;transform()}
 function transform(){
   const {clientWidth:w,clientHeight:h}=$('canvas')
-  ox=bounded(ox,w*(1-zoom),0);oy=bounded(oy,h*(1-zoom),0)
+  ox=bounded(ox,w*(.65-zoom),w*.35);oy=bounded(oy,h*(.65-zoom),h*.35)
   $('canvas').style.transform='translate('+ox+'px,'+oy+'px) scale('+zoom+')'
   $('canvas').style.setProperty('--inv',1/zoom)
   $('canvas').style.setProperty('--shift',Math.max(20,25*zoom)+'px')
 }
-function scale(f){
+function scale(f,x=$('canvas').clientWidth/2,y=$('canvas').clientHeight/2){
   const z=bounded(zoom*f,1,5),r=z/zoom
-  ox=ox*r+$('canvas').clientWidth*(1-r)/2
-  oy=oy*r+$('canvas').clientHeight*(1-r)/2
+  ox=ox*r+x*(1-r)
+  oy=oy*r+y*(1-r)
   zoom=z;transform()
 }
 function renderMap(){
@@ -130,12 +131,15 @@ function renderMap(){
 }
 function updateMap(r){
   html('frame',mapFrame(map,s,r,layers))
+  $('needle').style.transform='rotate('+(flat?0:Math.atan2(Math.sin(camera.yaw),Math.cos(camera.yaw)*Math.sin(camera.tilt)))+'rad)'
+  $('orbitHint').textContent=flat?'Drag to pan':'Drag to rotate'
+  $('compass').disabled=flat
   const tags=layers.labels?[...map.tags]:[]
   if(r.pose){
-    const [u,v]=map.P(...r.pose.slice(0,2))
+    const [u,v]=map.P(...r.pose)
     tags.push({u,v,t:r.agent,style:'selected'})
   }
-  html('tags',tags.map(({u,v,t,style})=>'<span class="'+style+'" style="left:'+bounded(u/8.4,10,90)+'%;top:'+bounded(v/4.32,style==='selected'?20:10,92)+'%">'+esc(t)+'</span>').join(''))
+  html('tags',tags.filter(({u,v,style})=>style==='selected'||u>20&&v>15&&u<map.width-20&&v<map.height-15).map(({u,v,t,style})=>'<span class="'+style+'" style="left:'+100*u/map.width+'%;top:'+100*v/map.height+'%">'+esc(t)+'</span>').join(''))
 }
 function select(index,rebuild=false){
   if(current()?.agent!==rows[index].agent)rebuild=true
@@ -188,7 +192,7 @@ function explain(r){
   if(!r.ref)return [r.reason,r.pose?'No rule applies to this robot at the recorded height. Check the policy scope.':'There is no position record for this sample. Review the missing interval before relying on the run.']
   const z=rule(r),name=esc(label(z)),agent=esc(r.agent)
   if(r.v==='BLOCK'){
-    if(z.id==='testbox')return ['Outside authorised area','The hull of '+agent+' extends '+num(-r.c)+' beyond the test boundary. The entire vessel must stay inside.']
+    if(z.id==='testbox')return ['Outside trial boundary','The hull of '+agent+' extends '+num(-r.c)+' beyond the test boundary. The entire vessel must stay inside.']
     return [z.kind==='keepin'?'Outside permitted limits':'Exclusion zone breach',agent+' falls '+num(-r.c)+' short of the required clearance for '+name+'.']
   }
   if(r.v==='ESCALATE')return ['Near a policy limit',agent+' has '+num(r.c)+' of clearance under the '+name+' rule. This falls inside its '+num(z.band??4)+' review band.']
@@ -214,10 +218,20 @@ function inspector(){
       const alt=r.hits[1]?.v
       details='<h3>'+esc(label(z))+'</h3><p>'+(limiting?'The vertical limit controls this sample. Remaining vertical clearance is '+num(r.c):'Signed edge distance '+num(xy)+' − body radius '+num(a.r)+' − setback '+num(z.d)+' = <b>'+num(r.c)+'</b>')+'.</p><p>Without this rule, the other checks would return <b>'+names[alt||'UNKNOWN']+'</b>.</p>'
     }
-    content='<div class="trace"><h3>'+esc(ctx?.model||'Policy evaluation')+'</h3><p>'+(ctx?'Recorded action · '+esc(ctx.action||'Unspecified')+'<br>Reported reason · '+esc(ctx.reason||'Unspecified'):'No model explanation was supplied. This trace explains the audit result.')+'</p>'+
+    content='<div class="trace"><h3>'+esc(ctx?.model||'Policy evaluation')+'</h3><p>'+(ctx&&!s.node?'Recorded action · '+esc(ctx.action||'Unspecified')+'<br>Reported reason · '+esc(ctx.reason||'Unspecified'):'No model explanation was supplied. This trace explains the audit result.')+'</p>'+
       '<div class="mini">Position in metres · '+(position||'No sample')+'</div>'+details+
       '<details><summary>All checks ('+r.hits.length+')</summary>'+r.hits.map(h=>'<div class="check">'+esc(ruleName(h))+'<strong>'+num(h.c)+'</strong>'+badge(h.v)+'</div>').join('')+'</details>'+(z?btn('test','Test another position','fit','plain link'):'')+'</div>'
   }else content='<pre>'+esc(JSON.stringify({...r,type:a.type,radius:a.r,model_context:a.context?.[r.t]},null,2))+'</pre>'
+  if(tab===1&&s.node){
+    const packet=a.context?.[r.t]
+    const note=packet?'Packet '+packet.seq+' · '+(packet.sog??'Unknown')+' m/s · RTK mode '+(packet.rtk_mode??'unknown')+(packet.missing?' · '+packet.missing+' missing packets before this fix':''):'Simulated M3 lane survey · '+s.node.speed+' m/s target · '+s.node.radius+' m planning radius'
+    content='<div class="mini">'+esc(note)+'</div>'+content
+  }
+  if(tab===0&&a.context?.[r.t]?.missing)content+='<div class="mini error">Sequence gap before this sample · '+a.context[r.t].missing+' packets missing</div>'
+  if(tab===1)content+=btn('traceview','TraceKit &amp; transition tree','list','plain link')
+  if(tab===0&&s.node)content+=btn('policies','NODE mission sources','book','plain link')
+  if(tab===0&&s.lunar)content+=btn('laws','Layout and treaty review','book','plain link')
+  if(tab===0&&s.id==='bcn')content+=btn('clauses','Barcelona &amp; EU clauses','book','plain link')
   html('detail',content)
   html('reviewBar',btn('review',notes(r).length?'View review ('+notes(r).length+')':'Review decision','edit'))
 }
@@ -264,7 +278,7 @@ function testPose(){
   update()
 }
 function chooseSite(){
-  modal('Select a run',presets.map((p,i)=>btn('site-'+i,'<span>'+esc(p.title)+'<span class="mini">'+esc(p.desc)+' · '+(p.custom?'Imported':'Simulation')+'</span></span>',p.id==='bcn'?'boat':p.custom?'file':'truck','choice '+(p===source||p.id==='bcn'&&s.id==='bcn'?'active':''))).join('')+btn('import','Import run','upload'))
+  modal('Select a run',presets.map((p,i)=>btn('site-'+i,'<span>'+esc(p.title)+'<span class="mini">'+esc(p.desc)+' · '+(p.custom?'Imported':'Simulation')+'</span></span>',p.id==='bcn'||p.node?'boat':p.custom?'file':'truck','choice '+(p===source||p.id==='bcn'&&s.id==='bcn'?'active':''))).join('')+btn('import','Import run','upload'))
 }
 function review(){
   const r=current()
@@ -289,16 +303,16 @@ function policies(){
     const changed=audit(prepare({...structuredClone(BCN_SITE),zones:BCN_SITE.zones.map(z=>z.id==='testbox'?{...z,shape:{t:'poly',pts:s.review.versions[1].pts}}:structuredClone(z))}))
     const base=audit(prepare(structuredClone(BCN_SITE)))
     const count=a=>a.filter(r=>r.v==='BLOCK').length
-    content+='<div class="well"><h3>Trial authorisation · Condition 4</h3><p>'+esc(s.review.clause[0])+'</p><p class="mini">Illustrative clause. This replay checks geometry only. The trial window and traffic instructions require separate review. The channel setback is an assumption.</p>'+
+    content+='<div class="well"><h3>Simulated trial boundary</h3><p class="mini">Compare two hypothetical layouts on the same route. A block means the craft crossed a modelled limit. The site authorisation has not been supplied.</p>'+
       s.review.versions.map((v,i)=>'<div class="option"><div><b>v'+v.version+' · '+count(i?changed:base)+' blocked samples</b><div class="mini">'+esc(v.change[0])+'</div></div>'+(v.version===version()?'<span class="token">Selected</span>':btn('version-'+i,'Use v'+v.version))+'</div>').join('')+'</div>'
   }
   content+=rules(s).map(z=>'<div class="rule"><div><b>'+esc(label(z))+'</b><div class="mini">'+(z.kind==='keepin'?'Keep-in':z.kind==='keepout'?'Keep-out':'Dynamic hazard')+' · '+num(z.d)+' setback · '+num(z.band??4)+' review band</div></div><span class="token">'+esc(LAYERS.find(l=>l[0]===z.layer)?.[2])+'</span>'+btn('rule-'+z.id,'View rule')+'</div>').join('')
-  html('other',content+'</section>')
+  html('other',content+'</section>'+((s.node||s.id==='bcn')?'<div class="card">'+referencePanel(s)+'</div>':''))
 }
 function showRule(id){
   const z=rules(s).find(z=>z.id===id)
   const affected=rows.filter(r=>r.hits.some(h=>h.ref===z.id&&h.v==='BLOCK'))
-  modal(label(z),'<span class="token">v'+version()+' · '+(z.kind||'dynamic hazard')+'</span><p>'+esc(z.cite[0])+'</p><p class="mini">'+(s.custom?'Imported reference':'Illustrative reference')+' · '+esc(z.src.note[0])+'</p><div class="meta">'+kv('ruler','Setback',num(z.d))+kv('layers','Review band',num(z.band??4))+kv('cube','Applies to',esc(z.applies?.join(', ')||'Ground vehicles'))+kv('BLOCK','Blocked samples',affected.length)+'</div><p>Negative clearance gives Block. A non-negative clearance below the review band gives Escalate. Otherwise this check passes.</p><details><summary>Geometry in metres</summary><pre>'+esc(JSON.stringify(z.shape?{shape:z.shape,height:z.z}:{centre:z.c,start:z.t0,rate:z.rate,initial:z.r0,maximum:z.rmax},null,2))+'</pre></details><div class="btns" style="margin-top:16px">'+btn('policies','All policies','book')+(affected.length?btn('jump-'+rows.indexOf(affected[0]),'First block','clock'):'')+'</div>')
+  modal(label(z),'<span class="token">v'+version()+' · '+(z.kind||'dynamic hazard')+'</span><p>'+esc(z.cite[0])+'</p><p class="mini">'+(s.custom?'Imported reference':'Illustrative reference')+' · '+esc(z.src.note[0])+'</p><div class="meta">'+kv('ruler','Setback',num(z.d))+kv('layers','Review band',num(z.band??4))+kv('cube','Applies to',esc(z.applies?.join(', ')||'Ground vehicles'))+kv('BLOCK','Blocked samples',affected.length)+'</div><p>Negative clearance gives Block. A non-negative clearance below the review band gives Escalate. Otherwise this check passes.</p><details><summary>Geometry in metres</summary><pre>'+esc(JSON.stringify(z.shape?{shape:z.shape,height:z.z}:{centre:z.c,start:z.t0,rate:z.rate,initial:z.r0,maximum:z.rmax},null,2))+'</pre></details>'+referencePanel(s,z.id)+'<div class="btns" style="margin-top:16px">'+btn('policies','All policies','book')+(affected.length?btn('jump-'+rows.indexOf(affected[0]),'First block','clock'):'')+'</div>')
 }
 const scope='Point samples only. The audit checks spatial rules at supplied or simulated positions. It does not evaluate movement between samples, model intent, physical stopping distance or regulatory compliance.'
 function report(){
@@ -330,7 +344,7 @@ function printReport(){
   closeDialog()
   html('print','<h1>ÉTÈ Spatial · Audit report</h1><p>'+esc(s.title)+' · '+esc(s.run)+' · v'+version()+' · '+(s.custom?'Imported':'Simulation')+'</p><p>'+scope+'</p>'+stats()+
     '<h2>Policy sources</h2>'+rules(s).map(z=>'<p><b>'+esc(label(z))+'</b> · '+num(z.d)+' setback · '+esc(z.cite[0])+'</p>').join('')+
-    '<h2>Review notes</h2>'+(historyLog.map(n=>'<p><b>'+esc(n.sample)+' · '+esc(n.by)+' · '+esc(n.result)+'</b><br>'+esc(n.note)+'<br>'+esc(n.when)+'</p>').join('')||'No reviews')+
+    referencePanel(s,null,true)+'<h2>Review notes</h2>'+(historyLog.map(n=>'<p><b>'+esc(n.sample)+' · '+esc(n.by)+' · '+esc(n.result)+'</b><br>'+esc(n.note)+'<br>'+esc(n.when)+'</p>').join('')||'No reviews')+
     '<h2>Rule and verdict changes</h2><table><thead><tr><th>Time</th><th>Robot</th><th>Rule</th><th>Verdict</th><th>Clearance</th></tr></thead><tbody>'+rows.filter(r=>r.change).map(r=>'<tr><td>'+time(r.t)+'</td><td>'+esc(r.agent)+'</td><td>'+esc(ruleName(r))+'</td><td>'+r.v+'</td><td>'+num(r.c)+'</td></tr>').join('')+'</tbody></table>')
   window.print()
 }
@@ -353,12 +367,13 @@ function fileFindings(report){
   const lookup=new Map(sources.map(z=>[z.id,z.name]))
   const findings=items.filter(row=>row.change&&row.v!=='PASS')
   return '<h3>'+esc(report.site)+' · '+esc(report.run)+'</h3><p>'+(report.simulation?'Simulation':'Imported run')+' · Policy v'+esc(report.policy.version)+'</p>'+
+    (report.analysis?.format==='ete.adaptive-review.v1'&&Array.isArray(report.analysis.steps)?'<details><summary>Attached review · '+esc(report.analysis.status)+'</summary><p>'+esc(report.analysis.source)+' · '+esc(report.analysis.agent||'Habitat')+'</p>'+report.analysis.steps.slice(0,20).map(step=>'<p><b>'+esc(step.name)+' · '+esc(step.status)+'</b><br>'+esc(step.summary)+'<br>'+esc(step.action)+'</p>').join('')+'<p>These are the signed findings supplied with the file. The verifier checks integrity only.</p></details>':'')+
     Object.keys(tally).map(v=>'<div class="check">'+badge(v)+'<strong>'+tally[v]+' samples</strong></div>').join('')+
     '<div class="well"><b>Reviewer notes ('+report.reviews.length+')</b>'+
-    (report.reviews.slice(0,100).map(n=>'<p><b>'+esc(n.result)+' · '+esc(n.by)+'</b><br>'+esc(n.sample)+' s · '+esc(n.when)+'<br>'+esc(n.note)+'</p>').join('')||'<p>No notes included.</p>')+
+    (report.reviews.slice(0,100).map(n=>'<p><b>'+esc(n.result)+' · '+esc(n.by)+'</b><br>'+esc(n.sample)+' · '+esc(n.when)+'<br>'+esc(n.note)+'</p>').join('')||'<p>No notes included.</p>')+
     (report.reviews.length>100?'<p>Showing the first 100 notes.</p>':'')+'</div>'+
     '<details><summary>Flagged transitions ('+findings.length+')</summary>'+
-    findings.slice(0,100).map(row=>'<div class="check">'+time(row.t)+' · '+esc(row.agent)+' · '+esc(lookup.get(row.ref)||row.reason)+'<strong>'+num(row.c)+'</strong>'+badge(row.v)+'</div>').join('')+
+    findings.slice(0,100).map(row=>'<div class="check">'+(report.proposal?'#'+row.t:time(row.t))+' · '+esc(row.agent)+' · '+esc(lookup.get(row.ref)||row.reason)+'<strong>'+num(row.c)+'</strong>'+badge(row.v)+'</div>').join('')+
     (findings.length>100?'<p>Showing the first 100 transitions.</p>':'')+'</details>'
 }
 function evidence(){
@@ -375,7 +390,7 @@ function evidence(){
       if(w){
         const {checked,findings}=await checkWitness(bundle,JSON.parse(await w.text()))
         pinned=findings.length
-          ?'<div class="well"><p class="error">'+findings.length+' of '+checked+' witness receipts contradict this file. It was edited, shortened or replaced after the receipts were issued.</p>'+findings.slice(0,50).map(x=>'<div class="check">'+(x.kind==='truncated'?'Missing decision':'Different decision chain')+' · #'+x.seq+' · '+time(x.t)+' · '+esc(x.agent)+'<strong>'+esc(x.v)+'</strong></div>').join('')+'</div>'
+          ?'<div class="well"><p class="error">'+findings.length+' differences across '+checked+' receipt checks. Review the file, witness and capture times.</p>'+findings.slice(0,50).map(x=>x.kind==='unwitnessed_tail'?'<p>Additional records after the last witness receipt.</p>':'<div class="check">'+(x.kind==='truncated'?'Missing decision':'Different decision chain')+' · #'+x.seq+' · '+time(x.t)+' · '+esc(x.agent)+'<strong>'+esc(x.v)+'</strong></div>').join('')+'</div>'
           :'<div class="well ok">All '+checked+' witness receipts match the decision chain'+(bundle.envelope.format==='ete.audit.v1'?' (version 1 file: chain rebuilt from its samples)':'')+'.</div>'
       }
       box.innerHTML='<div class="well ok">Signature and checksums match · '+bundle.report.samples.length+' samples<div class="mini">Key fingerprint</div><div class="mono">'+finger+'</div></div>'+pinned+fileFindings(bundle.report)
@@ -383,8 +398,21 @@ function evidence(){
   }
   $('verify').onchange=run;$('witness').onchange=run
 }
-function importMenu(){
-  modal('Import a run','<p>Use a shared local coordinate system in metres. Files stay in this tab. Export your work before reloading or closing the page.</p><div class="btns">'+btn('example-zones','GeoJSON template','download')+btn('example-csv','CSV template','download')+'</div><form id="importForm"><label>Run name<input id="name" required value="Site audit" maxlength="70"></label><label>Policy zones · GeoJSON<input type="file" id="geo" accept=".geojson,.json" required></label><label>Robot samples · CSV<input type="file" id="csv" accept=".csv" required></label><div class="mini">Single-ring polygons. CSV needs t (seconds), agent, type, x, y, z and r (radius). Optional model, action and reason fields appear in AI trace. No quoted fields or embedded commas.</div><div id="error" class="error" role="alert"></div><button class="primary">Run audit</button></form>')
+function importMenu(nodeMode=false){
+  if(nodeMode===true){
+    modal('Import NODE telemetry','<p>Load a JSON array or JSONL packet log for one vessel. Supply policy polygons in local metres east and north of the first fix, with <b>boat</b> in applies. This surface replay uses a 1 m planning radius and z = 0.</p><div class="btns">'+btn('node-geo','Example zones','download')+btn('node-sample','Example packets','download')+'</div><form id="nodeForm"><label>Run name<input id="nodeName" required value="ASKET survey" maxlength="70"></label><label>Local policy polygons · GeoJSON<input id="nodeZones" type="file" accept=".json,.geojson" required></label><label>Navigation packets<input id="nodeData" type="file" accept=".json,.jsonl,.ndjson" required></label><div class="mini">Synthetic examples. Only navigation fields are kept. Exported evidence includes GPS coordinates. Packet gaps are flagged in the trace.</div><div class="error" id="nodeError" role="alert"></div><button class="primary">Run audit</button></form>')
+    $('nodeForm').onsubmit=async e=>{
+      e.preventDefault()
+      try{
+        const zone=$('nodeZones').files[0],file=$('nodeData').files[0]
+        check(zone.size+file.size<20000000,'Files must total under 20 MB.')
+        const result=importPackets(JSON.parse(await zone.text()),await file.text(),$('nodeName').value)
+        presets.push(result);closeDialog();load(result)
+      }catch(error){if($('nodeError'))$('nodeError').textContent=error.message}
+    }
+    return
+  }
+  modal('Import a run',btn('node-import','Import NODE telemetry · JSON / JSONL','boat','choice')+'<p>Use a shared local coordinate system in metres. Files stay in this tab. Export your work before reloading or closing the page.</p><div class="btns">'+btn('example-zones','GeoJSON template','download')+btn('example-csv','CSV template','download')+'</div><form id="importForm"><label>Run name<input id="name" required value="Site audit" maxlength="70"></label><label>Policy zones · GeoJSON<input type="file" id="geo" accept=".geojson,.json" required></label><label>Robot samples · CSV<input type="file" id="csv" accept=".csv" required></label><div class="mini">Single-ring polygons. CSV needs t (seconds), agent, type, x, y, z and r (radius). Optional model, action and reason fields appear in AI trace. No quoted fields or embedded commas.</div><div id="error" class="error" role="alert"></div><button class="primary">Run audit</button></form>')
   $('importForm').onsubmit=async e=>{
     e.preventDefault()
     try{
@@ -396,22 +424,30 @@ function importMenu(){
   }
 }
 function help(){
-  modal('Coupling Space Studio','<p>Replay a simulated run or import robot samples and policy polygons. Select a row to inspect the controlling rule. Drag the map after zooming, or use the timeline to step through samples.</p><h3>Reading the audit</h3><p>The inspector ranks checks by severity, then by smallest clearance. Block, Escalate and Pass describe a policy evaluation. Unknown means the sample or applicable rule is missing.</p><p>AI trace separates model-supplied fields from the geometric calculation. The optional coupling layer illustrates overlap between machines, hazards and nearby constraints.</p><h3>Scope and data</h3><p>'+scope+' No robot commands are sent. Background structures are illustrative. Site citations and assumptions require independent validation.</p><p>Sample reviews stay in this browser. Imported runs and reviews stay in memory during this session. Export a signed record for handoff.</p>')
+  modal('Coupling Space Studio','<p>Replay a simulated run or import robot samples and policy polygons. Select a row to inspect the controlling rule. In 3D, drag to orbit and tilt. Shift-drag or use two fingers to pan. Scroll or pinch to zoom. The compass faces north. With the map focused, use arrow keys to rotate and Home to reset.</p><h3>Reading the audit</h3><p>The inspector ranks checks by severity, then by smallest clearance. Block, Escalate and Pass describe a policy evaluation. Unknown means the sample or applicable rule is missing.</p><p>AI trace separates model-supplied fields from the geometric calculation. The optional coupling layer illustrates overlap between machines, hazards and nearby constraints.</p><h3>Scope and data</h3><p>'+scope+' No robot commands are sent. Background structures are illustrative. Site citations and assumptions require independent validation.</p><p>Sample reviews stay in this browser. Imported runs and reviews stay in memory during this session. Export a signed record for handoff.</p>')
 }
 function layerMenu(){
-  const titles={route:'Selected route',zones:'Policy boundaries',labels:'Map labels',fleet:'Other vehicles',field:'Coupling field'}
+  const titles={route:'Selected route',zones:'Policy boundaries',labels:'Map labels',fleet:'Other vehicles',field:'Coupling field',volumes:'3D policy volumes'}
   modal('Map layers',Object.keys(layers).map(key=>'<label class="option"><input type="checkbox" data-layer="'+key+'" '+(layers[key]?'checked':'')+'> '+titles[key]+'</label>').join('')+'<p class="mini">The purple coupling field shows overlap between machines, hazards and constraints. It does not affect verdicts.</p>'+btn('close','Done','','primary'))
 }
 
 const actions={
-  test:testPose,site:chooseSite,help,import:importMenu,export:exportMenu,close:closeDialog,review,layers:layerMenu,
+  auditor(){auditorMode='robot';research('Auditor')},
+  intent(){research('Intent')},
+  shellAudit(){auditorMode='shell';research('Auditor')},
+  proposal:()=>research("Aurelia"),traceview:()=>research('TraceKit'),atlas:()=>research('Atlas'),geometry:()=>research('Field'),laws:()=>research('Space law'),
+  moon(){closeDialog();load(presets.find(p=>p.lunar))},
+  clauses(){modal('Barcelona & EU clauses',referencePanel(s))},test:testPose,site:chooseSite,help,import:importMenu,export:exportMenu,close:closeDialog,review,layers:layerMenu,
   tilt(){flat=false;renderMap();updateMap(current())},flat(){flat=true;renderMap();updateMap(current())},
-  expand(){$('map').classList.toggle('big');fit();$('enlarge').setAttribute('aria-label',$('map').classList.contains('big')?'Collapse replay':'Expand replay')},
-  plus:()=>scale(1.3),minus:()=>scale(1/1.3),fit,prev(){pause();step(-1)},next(){pause();step(1)},play,
+  expand(){$('map').classList.toggle('big');redrawView();$('enlarge').setAttribute('aria-label',$('map').classList.contains('big')?'Collapse replay':'Expand replay')},
+  plus:()=>scale(1.3),minus:()=>scale(1/1.3),fit(){fit();redrawView()},north(){camera.yaw=0;redrawView()},prev(){pause();step(-1)},next(){pause();step(1)},play,
   filters(){$('extra').hidden=!$('extra').hidden},
   clear(){clearFilters();renderLog()},earlier(){page--;renderLog()},later(){page++;renderLog()},
   all(){navigate('Audit log')},policies(){closeDialog();navigate('Policies')},
   print:printReport,csv:exportCsv,pack(){save(s.id+'-rules.json',rulePack(s))},
+  'node-import'(){importMenu(true)},
+  'node-geo'(){save('NODE-example-zones.geojson',nodeExampleZones)},
+  'node-sample'(){save('NODE-example-packets.json',nodeExample)},
   'example-zones'(){save('zones.geojson',TPL_GEO)},
   'example-csv'(){save('samples.csv',TPL_CSV,'text/csv')},
   async witness(){
@@ -436,7 +472,7 @@ const actions={
   }
 }
 function jump(i){
-  closeDialog();k=i;tab=0;fit();navigate('Replay')
+  closeDialog();k=i;tab=0;navigate('Replay')
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,[data-k]')
@@ -470,14 +506,87 @@ document.addEventListener('change',e=>{
 for(const id of ['query','changes','agent','status','unreviewed'])$(id).oninput=()=>{page=0;renderLog()}
 $('seek').oninput=e=>{pause();select(rows.indexOf(series[+e.target.value]))}
 const vp=document.querySelector('.viewport')
-vp.onpointerdown=e=>{
-  if(e.target.closest('button')||zoom===1)return
-  vp.setPointerCapture(e.pointerId)
-  drag=[e.clientX-ox,e.clientY-oy]
+const pointers=new Map()
+let pending=0
+function redrawView(){
+  if(!map||nav!=='Replay')return
+  transform()
+  map.draw()
+  updateMap(current())
 }
-vp.onpointermove=e=>{if(drag){ox=e.clientX-drag[0];oy=e.clientY-drag[1];transform()}}
-vp.onlostpointercapture=()=>drag=null
-window.addEventListener('resize',transform)
+function orbit(dx,dy){
+  camera.yaw=(camera.yaw+dx)%(Math.PI*2)
+  camera.tilt=bounded(camera.tilt+dy,.25,1.52)
+  if(!pending)pending=requestAnimationFrame(()=>{pending=0;redrawView()})
+}
+function gesture(){
+  const [a,b]=[...pointers.values()]
+  if(!a)return null
+  if(!b)return {...a}
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,span:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),pan:true}
+}
+vp.onpointerdown=e=>{
+  if(e.target.closest('button')||pointers.size>=2)return
+  vp.setPointerCapture(e.pointerId)
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button!==0||flat})
+  drag=gesture()
+}
+vp.onpointermove=e=>{
+  const pt=pointers.get(e.pointerId)
+  if(!pt||!drag)return
+  pt.x=e.clientX;pt.y=e.clientY
+  const next=gesture(),dx=next.x-drag.x,dy=next.y-drag.y
+  if(next.span){
+    const box=vp.getBoundingClientRect()
+    scale(next.span/drag.span,drag.x-box.left,drag.y-box.top)
+  }
+  if(next.pan){ox+=dx;oy+=dy;transform()}
+  else orbit(-dx*.008,dy*.006)
+  drag=next
+}
+vp.onpointerup=vp.onpointercancel=vp.onlostpointercapture=e=>{
+  pointers.delete(e.pointerId);drag=gesture()
+}
+vp.oncontextmenu=e=>{if(!e.target.closest('button'))e.preventDefault()}
+vp.addEventListener('wheel',e=>{
+  if(e.target.closest('button'))return
+  e.preventDefault()
+  const b=vp.getBoundingClientRect()
+  scale(Math.exp(-e.deltaY*(e.deltaMode===1?.035:.0018)),e.clientX-b.left,e.clientY-b.top)
+},{passive:false})
+vp.onkeydown=e=>{
+  if(e.target!==vp)return
+  const dx=Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft')
+  const dy=Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')
+  if(e.key==='Home')actions.fit()
+  else if(e.key==='+'||e.key==='=')actions.plus()
+  else if(e.key==='-')actions.minus()
+  else if(dx||dy){
+    if(flat||e.shiftKey){ox+=dx*24;oy+=dy*24;transform()}
+    else orbit(dx*Math.PI/12,dy*.1)
+  }else return
+  e.preventDefault()
+}
+window.addEventListener('resize',redrawView)
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(redrawView).observe(vp)
+
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
 document.querySelector('nav').innerHTML=Object.entries(navs).map(([n,i])=>'<button class="plain" data-nav="'+n+'">'+icon(i)+n+'</button>').join('')
-load(presets[0])
+function openRoute(){
+  const target=window.location?.hash?.slice(1)||'auditor'
+  const site=presets.find(p=>p.id===target&&!p.custom)||presets[0]
+  load(site)
+  if(target==='auditor')actions.shellAudit()
+  if(target==='aurelia')research('Aurelia')
+  if(target==='disclosures')research('Disclosures')
+  if(target==='tracekit')research('TraceKit')
+  if(target==='atlas')actions.atlas()
+  if(target==='geometry')actions.geometry()
+  if(['space','satellite'].includes(target)){
+    actions.moon();actions.laws()
+    if(target==='satellite'){$('lawGroup').value='2';html('lawText',lawPanel(s,spaceRules.filter(c=>c.topic==='Satellites')))}
+  }
+  if(target==='policies')navigate('Policies')
+}
+window.addEventListener('hashchange',openRoute)
+openRoute()
