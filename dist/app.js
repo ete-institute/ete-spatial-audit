@@ -49,7 +49,7 @@ const kind=a=>a.type==='boat'?'boat':a.type==='drone'?'cube':'truck'
 const ruleName=r=>r.ref?label(rule(r)):r.reason
 const version=()=>s.version||'1.0'
 const selections=()=>rows.filter(r=>r.agent===current().agent)
-const colors={BLOCK:'#de434d',PASS:'#245ad8',ESCALATE:'#e6a037',UNKNOWN:'#6d7685'}
+const colors={BLOCK:'#b74428',PASS:'#c9cbcf',ESCALATE:'#b7791f',UNKNOWN:'#6f6f77'}
 let series
 const localNotes=new WeakMap()
 function toast(t){
@@ -76,7 +76,23 @@ function load(data){
   $('subtitle').textContent=s.desc+'   ·   '+(s.custom?s.run:'Run '+s.run)
   $('speed').value=s.T>600?'30':'1'
   html('agent','<option value="">All robots</option>'+[...new Set(rows.map(r=>r.agent))].map(id=>'<option>'+esc(id)+'</option>').join(''))
-  clearFilters();$('changes').checked=true;tab=0;fit();navigate('Replay')
+  clearFilters();$('changes').checked=true;tab=0;openLayer=null;strata();fit();navigate('Replay')
+}
+/* the ten strata of coupling space, as in the Studio: rules per layer, and how many samples each layer blocked */
+let openLayer=null
+function strata(){
+  const all=rules(s),blocked=new Map()
+  for(const r of rows)if(r.v==='BLOCK'&&r.ref){const z=rule(r);if(z)blocked.set(z.layer,(blocked.get(z.layer)||0)+1)}
+  const most=Math.max(1,...blocked.values())
+  const layerRows=LAYERS.map(([key,n,en])=>{
+    const own=all.filter(z=>z.layer===key),b=blocked.get(key)||0
+    const st=own.length?own.length+' rule'+(own.length>1?'s':'')+(b?' · '+b+' blocked':''):'—'
+    return '<button type="button" class="ly'+(own.length?'':' dim')+(openLayer===key?' on':'')+'" data-act="layer-'+key+'" aria-expanded="'+(openLayer===key)+'"><span class="egg"></span><span>'+n+' · '+esc(en)+'</span><span class="st">'+st+'</span><span class="bar"><i style="width:'+b/most*100+'%"></i></span></button>'+
+      (openLayer===key&&own.length?'<div class="role">'+own.map(z=>btn('rule-'+z.id,esc(label(z)),'','plain link')).join('')+'</div>':'')
+  }).join('')
+  const blind=rows.filter(r=>r.gap)
+  const gapRows=blind.length?'<div class="sec"><span class="cap">Blind spots · '+blind.length+'</span>'+blind.map(r=>'<button type="button" class="gapitem" data-act="jump-'+rows.indexOf(r)+'"><span>'+esc(r.agent)+' · '+esc(r.reason)+'</span>'+badge('UNKNOWN')+'<span class="mini">'+time(r.gap.from)+' → '+time(r.gap.to)+' · '+r.gap.silent_s+' s silent'+(r.gap.action?' · after '+esc(r.gap.action):'')+'</span></button>').join('')+'</div>':''
+  html('strata','<div class="cap" style="margin:0 0 6px 8px">10 layers · tap to open</div>'+layerRows+gapRows)
 }
 function navigate(n){
   if(n==='Replay'&&nav==='Audit log')$('changes').checked=true
@@ -136,7 +152,7 @@ function select(index,rebuild=false){
   if(rebuild){
     html('ticks',series.map((v,j)=>v.v==='PASS'?'':'<span style="left:'+j/max*100+'%;background:'+colors[v.v]+';width:'+100/max+'%"></span>').join(''))
   }
-  $('ticks').style.background='linear-gradient(to right,#3165d9 '+i/max*100+'%, #d9e1eb '+i/max*100+'%)'
+  $('ticks').style.background='linear-gradient(to right,#141418 '+i/max*100+'%, rgba(20,20,24,.08) '+i/max*100+'%)'
   updateMap(r);inspector()
   if(!playing)renderLog(true)
 }
@@ -435,6 +451,7 @@ document.addEventListener('click',e=>{
   if(a.startsWith('site-')){closeDialog();load(presets[+id])}
   if(a.startsWith('jump-'))jump(+id)
   if(a.startsWith('rule-'))showRule(id)
+  if(a.startsWith('layer-')){openLayer=openLayer===id?null:id;strata()}
   if(a.startsWith('version-')){
     const next=structuredClone(BCN_SITE),v=next.review.versions[+id]
     if(v.pts)next.zones.find(z=>z.id==='testbox').shape={t:'poly',pts:v.pts}

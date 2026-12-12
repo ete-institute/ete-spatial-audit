@@ -8,52 +8,69 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><div class="wrap bar">
-  <button class="brand plain" data-nav="Replay"><img src="mark.svg" alt="" width="34" height="34">ÉTÈ Spatial</button>
-  <nav aria-label="Workspace"></nav>
-  <div class="tools"><button class="plain" data-icon="question" data-act="help" aria-label="Help" title="Studio guide"></button><span class="divider"></span><button data-act="import" data-icon="upload">Import run</button></div>
-</div></header>
-<main class="wrap">
-  <div class="top">
-    <div><div class="titleline"><h1><button class="plain" id="site" data-act="site" aria-haspopup="dialog"></button></h1><span id="mode"></span></div><div id="subtitle"></div></div>
-    <button class="primary" data-act="export" data-icon="download">Export report</button>
+<div id="stage">
+  <section id="map" aria-label="Spatial replay">
+    <div class="viewport">
+      <div id="canvas"><svg id="scene" role="img" aria-label="Illustrative map of this run" viewBox="0 0 840 432" preserveAspectRatio="none"><g id="base"></g><g id="frame"></g></svg><div id="tags"></div></div>
+    </div>
+    <div class="opts">
+      <div class="seg"><button id="tilt" data-act="tilt">3D</button><button id="flat" data-act="flat">2D</button></div>
+      <button data-icon="layers" data-act="layers" id="layerBtn">Layers</button>
+      <button class="square" id="enlarge" data-icon="expand" data-act="expand" aria-label="Expand replay" title="Expand replay"></button>
+    </div>
+    <div class="mapTools"><button data-act="plus" data-icon="plus" aria-label="Zoom in"></button><button data-act="minus" data-icon="minus" aria-label="Zoom out"></button><button data-act="fit" data-icon="fit" aria-label="Reset view"></button></div>
+    <div id="legend"></div>
+  </section>
+</div>
+
+<header class="top glass">
+  <button class="brand plain" data-nav="Replay"><img src="mark.svg" alt="" width="26" height="26">ÉTÈ <i>studio</i></button>
+  <h1><button class="plain" id="site" data-act="site" aria-haspopup="dialog"></button></h1>
+  <span id="mode"></span>
+  <span class="chipx"><span class="dot"></span>Local · no network</span>
+  <div class="tools">
+    <button class="rnd" data-icon="question" data-act="help" aria-label="Help" title="Studio guide"></button>
+    <button class="rnd" data-act="import" data-icon="upload">Import run</button>
+    <button class="rnd solid" data-act="export" data-icon="download">Export report</button>
   </div>
-  <div id="replay">
-    <div class="mainGrid">
-      <section id="map" class="card" aria-label="Spatial replay">
-        <div class="viewport">
-          <div id="canvas"><svg id="scene" role="img" aria-label="Illustrative map of this run" viewBox="0 0 840 432" preserveAspectRatio="none"><g id="base"></g><g id="frame"></g></svg><div id="tags"></div></div>
-          <div class="mapTop"><div class="seg"><button id="tilt" data-act="tilt">3D</button><button id="flat" data-act="flat">2D</button></div>
-          <button data-icon="layers" data-act="layers" id="layerBtn">Layers</button>
-          <button class="square" id="enlarge" data-icon="expand" data-act="expand" aria-label="Expand replay" title="Expand replay"></button></div>
-          <div class="mapTools"><button data-act="plus" data-icon="plus" aria-label="Zoom in"></button><button data-act="minus" data-icon="minus" aria-label="Zoom out"></button><button data-act="fit" data-icon="fit" aria-label="Reset view"></button></div>
-          <div id="legend"></div>
-        </div>
-        <div class="player">
-          <button class="plain" data-icon="back" data-act="prev" title="Previous sample" aria-label="Previous sample"></button><button class="play" id="play" data-act="play" aria-label="Play"></button><button class="plain" data-icon="next" data-act="next" title="Next sample" aria-label="Next sample"></button>
-          <div class="time"><b id="time"></b> <span id="duration"></span></div>
-          <div class="scrub"><div id="ticks"></div><input id="seek" type="range" min="0" value="0" aria-label="Replay sample"></div>
-          <select id="speed" aria-label="Replay speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="30">30×</option></select>
-        </div>
-      </section>
-      <section class="card inspect">
-        <div class="row heading"><h2>Decision inspector</h2><span id="verdict"></span></div>
+</header>
+
+<aside class="side glass" id="leftP" aria-label="Coupling space">
+  <div class="hd"><h2>Coupling space</h2><div class="cap" id="subtitle"></div></div>
+  <section class="pane" id="strata"></section>
+  <footer><button class="plain link" data-act="help" data-icon="info">Audit scope &amp; limits</button></footer>
+</aside>
+
+<aside class="side glass" id="rightP" aria-label="Review">
+  <nav aria-label="Workspace" class="tabs"></nav>
+  <div class="pane">
+    <div id="replay">
+      <section class="inspect">
+        <div class="row heading"><h2>Decision</h2><span id="verdict"></span></div>
         <div id="tabs"></div>
         <div id="detail"></div>
         <div id="reviewBar"></div>
       </section>
     </div>
+    <section id="log">
+      <div class="logTop"><h2 id="logTitle">Audit events</h2><span id="count"></span>
+        <div class="filters"><select id="agent" aria-label="Filter by robot"></select><select id="status" aria-label="Filter by verdict"><option value="">All verdicts</option><option value="BLOCK">Block</option><option value="ESCALATE">Escalate</option><option value="PASS">Pass</option><option value="UNKNOWN">Unknown</option></select>
+        <button data-act="filter" data-icon="filter" id="filters" aria-label="More filters" title="More filters"></button></div></div>
+      <div id="extra" hidden><label><input id="changes" type="checkbox" checked> Rule or verdict changes only</label><label><input id="unreviewed" type="checkbox"> Unreviewed only</label><input id="query" type="search" placeholder="Search events" aria-label="Search audit events"><button data-act="clear">Clear filters</button></div>
+      <div id="table"></div><div id="pages"></div>
+    </section>
+    <div id="other"></div>
   </div>
-  <section id="log" class="card">
-    <div class="logTop"><h2 id="logTitle">Audit events</h2><span id="count"></span>
-    <div class="filters"><select id="agent" aria-label="Filter by robot"></select><select id="status" aria-label="Filter by verdict"><option value="">All verdicts</option><option value="BLOCK">Block</option><option value="ESCALATE">Escalate</option><option value="PASS">Pass</option><option value="UNKNOWN">Unknown</option></select>
-    <button data-act="filter" data-icon="filter" id="filters">Filters</button></div></div>
-    <div id="extra" hidden><label><input id="changes" type="checkbox" checked> Rule or verdict changes only</label><label><input id="unreviewed" type="checkbox"> Unreviewed only</label><input id="query" type="search" placeholder="Search events" aria-label="Search audit events"><button data-act="clear">Clear filters</button></div>
-    <div id="table"></div><div id="pages"></div>
-  </section>
-  <div id="other"></div>
-  <footer><span>ÉTÈ Spatial &nbsp; / &nbsp; Coupling Space Studio</span><button class="plain" data-act="help" data-icon="info">Audit scope &amp; limits</button></footer>
-</main>
+</aside>
+
+<div class="time glass player">
+  <button class="plain" data-icon="back" data-act="prev" title="Previous sample" aria-label="Previous sample"></button><button class="play" id="play" data-act="play" aria-label="Play"></button><button class="plain" data-icon="next" data-act="next" title="Next sample" aria-label="Next sample"></button>
+  <div class="clock"><b id="time"></b> <span id="duration"></span></div>
+  <div class="scrub"><div id="ticks"></div><input id="seek" type="range" min="0" value="0" aria-label="Replay sample"></div>
+  <select id="speed" aria-label="Replay speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="30">30×</option></select>
+  <div class="legend"><span><i class="PASS"></i>Pass</span><span><i class="ESCALATE"></i>Escalate</span><span><i class="BLOCK"></i>Block</span><span><i class="UNKNOWN"></i>Unknown</span></div>
+</div>
+
 <dialog id="modal"><div class="row"><h2 id="dialogTitle"></h2><button class="plain" data-act="close" data-icon="close" aria-label="Close dialog"></button></div><div id="body"></div></dialog>
 <div id="toast" role="status"></div>
 <div id="print"></div>
