@@ -465,7 +465,15 @@ const C3 = {ground:0xd9d9d8, floor:0xd2d2d0, mass:0xf2f2f0, plate:0xd3d5d9, meta
 const OBJ = {zones:{}, agents:{}, hazards:{}, nodes:{}, strata:{}, egress:null, field:null, couple:null};
 let GEO = {zBase:100, gap:11, s:3};
 
-const V = (x,y,z) => new THREE.Vector3(x, y, z||0);    // site x east, y north, z up: no reflection
+// ground height above the site datum, for drawing only: verdicts are always computed in the site frame
+const FLAT = () => 0; FLAT.flat = true; let GZ = FLAT;
+const V = (x,y,z) => new THREE.Vector3(x, y, (z||0) + GZ(x,y));    // site x east, y north, z up: no reflection
+function drape(geo){ if (GZ.flat) return geo; const p=geo.attributes.position; for (let i=0;i<p.count;i++) p.setZ(i, p.getZ(i)+GZ(p.getX(i),p.getY(i))); p.needsUpdate=true; geo.computeVertexNormals(); return geo; }
+function reliefFn(s){
+  const bm=basemapOf(s), D=bm&&bm.dem; if (!D) return FLAT;
+  const [bx0,by0]=bm.bounds, X1=bx0+(D.w-1)*D.step, Y1=by0+(D.h-1)*D.step, cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const z0=elevationAt(bm,(s.extent[0]+s.extent[2])/2,(s.extent[1]+s.extent[3])/2)||0;
+  const f=(x,y)=>elevationAt(bm,cl(x,bx0,X1),cl(y,by0,Y1))-z0; f.flat=false; f.z0=z0; return f; }
 const std = (o) => new THREE.MeshStandardMaterial(o);
 function line(pts, color, dashed, opacity){ const g=new THREE.BufferGeometry().setFromPoints(pts);
   const m = dashed ? new THREE.LineDashedMaterial({color, dashSize:dashed, gapSize:dashed*0.8, transparent:true, opacity:opacity==null?1:opacity})
@@ -497,16 +505,18 @@ function buildScene(){
   while (root3.children.length) root3.remove(root3.children[0]);
   for (const l of scene.children.filter(o => o.isLight)) scene.remove(l);
   const s=S.site, [x0,y0,x1,y1]=s.extent, W=x1-x0, H=y1-y0, E=Math.max(W,H);
+  GZ = reliefFn(s);
   const top = Math.max(16, ...s.zones.map(z => z.z[1] < 200 ? z.z[1] : 16), ...s.agents.map(a => Math.max(...a.track.map(p => p[3]||0))));
   const big = E > 500; GEO = {zBase: Math.max(top + E*0.05, E*(big?0.13:0.28)), gap: E*(big?0.032:0.05), s: E*(big?0.008:0.011)};
   ORB.cx=(x0+x1)/2; ORB.cy=(y0+y1)/2; ORB.cz=big?GEO.zBase*0.45:GEO.zBase+GEO.gap*2.5; ORB.r=E*(big?2.0:2.35); ORB.ph=big?0.98:1.2; ORB.th=big?-1.5:-1.15;
-  scene.background = new THREE.Color(s.lunar?0x1b1c20:C3.ground); scene.fog = new THREE.Fog(s.lunar?0x1b1c20:C3.ground, E*2.2, E*5.2);
+  scene.background = new THREE.Color(s.lunar?0x1b1c20:C3.ground); cam.far = reliefAt(s) ? E*60 : 8000; cam.updateProjectionMatrix();
+  scene.fog = reliefAt(s) ? new THREE.Fog(C3.ground, E*10, E*40) : basemapOf(s) ? new THREE.Fog(s.lunar?0x1b1c20:C3.ground, E*5, E*16) : new THREE.Fog(s.lunar?0x1b1c20:C3.ground, E*2.2, E*5.2);
   scene.add(new THREE.HemisphereLight(0xe8e8ea, 0x4a4a4e, 0.55));
   const sun = new THREE.DirectionalLight(0xfff6ee, 2.4); sun.position.set(ORB.cx - E*0.6, -ORB.cy - E*0.9, E*1.4); sun.target.position.set(ORB.cx, -ORB.cy, 0);
   sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-E*1.3; sc.right=E*1.3; sc.top=E*1.3; sc.bottom=-E*1.3; sc.near=1; sc.far=E*5; sun.shadow.bias=-0.0006;
   scene.add(sun, sun.target);
   // ground and the site pad
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(E*9, E*9), std({color:s.lunar?0x6e6e70:C3.floor, roughness:.98})); g.position.copy(V(ORB.cx, ORB.cy, -0.05)); g.receiveShadow=true; root3.add(g);
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(E*9, E*9), std({color:s.lunar?0x6e6e70:C3.floor, roughness:.98})); g.position.set(ORB.cx, ORB.cy, !GZ.flat ? -0.05+(basemapOf(s).zmin-GZ.z0)-60 : reliefAt(s) ? -70 : -0.05); g.receiveShadow=true; root3.add(g);
   const bm = basemapOf(s);
   if (bm) addBasemap(bm, s);
   else { const pad = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), std({color:0xffffff, roughness:.95, map:gridTexture(s)})); pad.position.copy(V(ORB.cx, ORB.cy, 0.1)); pad.receiveShadow=true; root3.add(pad); }
@@ -524,7 +534,7 @@ function buildScene(){
     const shp = new THREE.Shape(z._poly.map(p => new THREE.Vector2(p[0], p[1])));
     const air = z.z[0] > 0 || z.z[1] > 30, plate = (z.kind==='keepin' && z.z[0]===0 && z.z[1]<=30) || z.z[1] <= 2;
     const h = plate ? 0.35 : (air ? z.z[1]-z.z[0] : Math.min(z.z[1]-z.z[0], 16));
-    const geo = new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false});
+    const geo = drape(new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false}));
     const mat = air ? std({color:C3.metal, roughness:.1, metalness:.6, transparent:true, opacity:.22, depthWrite:false})
                     : std({color: z.water?0x9fb0bb:(z.wet?0xc9d1c8:(plate?C3.plate:C3.mass)), roughness: z.water?.2:(plate?.9:.45), metalness:z.water?.3:0, emissive:0x000000, transparent:!!z.water, opacity:z.water?.85:1});
     if (bm && !air){ mat.transparent=true; mat.opacity=z.water?.5:(plate?.42:.32); mat.depthWrite=false; }   // over a real map the photo must stay readable
@@ -533,7 +543,7 @@ function buildScene(){
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({color:C3.line, transparent:true, opacity: air?.5:.22}));
     edges.position.z = mesh.position.z;
     let ring=null; if (z.d>0 && z.shape.t!=='poly'){ ring = line(offsetRing(z).map(p => V(p[0],p[1],0.4)), C3.line, 1.6, .75); root3.add(ring); }
-    if (air && z.z[0]===0){ const pad=new THREE.Mesh(new THREE.ExtrudeGeometry(shp,{depth:0.4,bevelEnabled:false}), std({color:C3.plate, roughness:.8})); pad.receiveShadow=true; root3.add(pad); }
+    if (air && z.z[0]===0){ const pad=new THREE.Mesh(drape(new THREE.ExtrudeGeometry(shp,{depth:0.4,bevelEnabled:false})), std({color:C3.plate, roughness:.8})); pad.receiveShadow=true; root3.add(pad); }
     root3.add(mesh, edges); OBJ.zones[z.id] = {mesh, edges, ring, top: z.z[0]+(air&&z.z[0]===0?0.4:h), air, plate};
   }
   // hazards: a glass dome with a ring on the ground
@@ -581,6 +591,7 @@ function buildScene(){
   for (const r of S.run.plan){ const c = r.v==='BLOCK'?C3.red:(r.v==='ESCALATE'?C3.purple:C3.dark);
     const l = line([V(r.p[0],r.p[1],3), V(r.q[0],r.q[1],3)], c, 0, 1); OBJ.plan.add(l);
     for (const e of [r.p, r.q]){ const m=new THREE.Mesh(new THREE.SphereGeometry(GEO.s*0.35,12,8), std({color:c, roughness:.4})); m.position.copy(V(e[0],e[1],3)); OBJ.plan.add(m); } }
+  addInfra(s);
   if (keepF){ ORB_SITE={...ORB}; Object.assign(ORB, keepF); }
   placeCam(); resize();
 }
@@ -674,6 +685,7 @@ function updateScene(){
   if (OBJ.trails) for (const t of OBJ.trails) t.visible = fm; OBJ.couple.visible = OBJ.couple.visible && fm;
   if (OBJ.plan) OBJ.plan.visible = document.getElementById('optPlan').checked;
   if (VIEW==='field') buildSculpt();
+  updateInfra(k); liveCalc();
   render(); if (COMP.on) drawComposition();
 }
 let raf=0;
@@ -910,19 +922,89 @@ function addBasemap(bm, s){
   const [bx0,by0,bx1,by1]=bm.bounds;
   let t=BM_TEX[s.id];
   if (!t){ t=new THREE.TextureLoader().load(bm.img, () => render()); t.encoding=THREE.sRGBEncoding; t.anisotropy=8; BM_TEX[s.id]=t; }
-  const img=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0, by1-by0), new THREE.MeshBasicMaterial({map:t, toneMapped:false}));
-  img.position.set((bx0+bx1)/2, (by0+by1)/2, 0.02); root3.add(img);
-  const sh=new THREE.Mesh(new THREE.PlaneGeometry(bx1-bx0, by1-by0), new THREE.ShadowMaterial({opacity:.28}));   // shadows of the massing on the photo
-  sh.position.set((bx0+bx1)/2, (by0+by1)/2, 0.05); sh.receiveShadow=true; root3.add(sh);
+  const seg = GZ.flat ? [1,1] : [Math.ceil((bx1-bx0)/20), Math.ceil((by1-by0)/20)];        // 20 m facets where the ground has relief
+  const sheet = dz => drape(new THREE.PlaneGeometry(bx1-bx0, by1-by0, ...seg).translate((bx0+bx1)/2, (by0+by1)/2, dz));
+  const img=new THREE.Mesh(sheet(0.02), GZ.flat ? new THREE.MeshBasicMaterial({map:t, toneMapped:false}) : std({map:t, roughness:1, metalness:0}));
+  img.receiveShadow=!GZ.flat; root3.add(img);
+  const sh=new THREE.Mesh(sheet(0.05), new THREE.ShadowMaterial({opacity:.28}));   // shadows of the massing on the photo
+  sh.receiveShadow=true; root3.add(sh);
+  addRelief(bm, s);
   const [x0,y0,x1,y1]=s.extent;                                              // the site extent, as a fine frame on the map
   root3.add(line([V(x0,y0,.3),V(x1,y0,.3),V(x1,y1,.3),V(x0,y1,.3),V(x0,y0,.3)], s.lunar?0xffffff:0x141418, 0, .55));
   const mat=std({color:C3.mass, roughness:.55, transparent:true, opacity:.9});
   for (const b of bm.buildings){
     const shp=new THREE.Shape(b.p.map(p => new THREE.Vector2(p[0],p[1]))), h=b.roof?0.8:Math.max(3,b.h);
-    const m=new THREE.Mesh(new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false}), mat); m.position.z=b.roof?Math.max(3,b.h-0.8):0.05;
+    const m=new THREE.Mesh(drape(new THREE.ExtrudeGeometry(shp, {depth:h, bevelEnabled:false})), mat); m.position.z=b.roof?Math.max(3,b.h-0.8):0.05;
     m.castShadow=m.receiveShadow=true; root3.add(m); }
   for (const pl of bm.piers) root3.add(line(pl.map(p => V(p[0],p[1],.35)), 0xf4f4f2, 0, .9));
 }
+/* relief: the map as a cut block. Its walls show what is under the datum (sea water down to the seabed, then ground);
+   around it, the real land and seabed. Vertical scale 1:1. Barcelona from EMODnet (relief.js), the Moon from LOLA. */
+function reliefAt(s){ const R=typeof RELIEF!=='undefined'&&RELIEF[s.id]; if (!R) return null;
+  return (x,y)=>{ const i=Math.max(0,Math.min(R.w-1.001,(x-R.x0)/R.step)), j=Math.max(0,Math.min(R.h-1.001,(y-R.y0)/R.step)), i0=Math.floor(i), j0=Math.floor(j), fx=i-i0, fy=j-j0, Z=(a,b)=>R.z[b*R.w+a]/10;
+    return (Z(i0,j0)*(1-fx)+Z(i0+1,j0)*fx)*(1-fy)+(Z(i0,j0+1)*(1-fx)+Z(i0+1,j0+1)*fx)*fy; }; }
+function wall(pts, top, bot, color, opacity){
+  const P=[], I=[]; pts.forEach(([x,y],i)=>{ P.push(x,y,top(x,y), x,y,bot(x,y)); if (i){ const a=2*i-2; I.push(a,a+1,a+2, a+1,a+3,a+2); } });
+  const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P,3)); g.setIndex(I); g.computeVertexNormals();
+  return new THREE.Mesh(g, std({color:new THREE.Color(color).multiplyScalar(.55), roughness:1, side:THREE.DoubleSide, transparent:opacity<1, opacity, depthWrite:opacity>=1})); }
+function addRelief(bm, s){
+  const rf=reliefAt(s); if (GZ.flat && !rf) return;
+  const [bx0,by0,bx1,by1]=bm.bounds, n=80, ring=[];
+  for (let i=0;i<=n;i++) ring.push([bx0+(bx1-bx0)*i/n, by0]); for (let i=1;i<=n;i++) ring.push([bx1, by0+(by1-by0)*i/n]);
+  for (let i=1;i<=n;i++) ring.push([bx1-(bx1-bx0)*i/n, by1]); for (let i=1;i<=n;i++) ring.push([bx0, by1-(by1-by0)*i/n]);
+  const G=new THREE.Group(); G.userData.relief=true;
+  if (!GZ.flat){                                                     // the Moon: regolith down to a base below the lowest point
+    const base=(bm.zmin-GZ.z0)-60; G.add(wall(ring, (x,y)=>GZ(x,y), ()=>base, 0x5e5e62, 1)); }
+  else {                                                             // the sea: water from the datum to the seabed, ground below
+    const seabed=(x,y)=>Math.min(0, rf(x,y)), base=-60;
+    G.add(wall(ring, ()=>0, seabed, 0x3f7aa3, .7), wall(ring, seabed, ()=>base, 0x7a6f5c, 1));
+    // surrounding terrain: land rises from the map edge, the seabed runs on at its surveyed depth
+    const R=RELIEF[s.id], P=[], C=[], I=[], col=new THREE.Color(), out=(x,y)=>Math.max(bx0-x, x-bx1, by0-y, y-by1, 0);
+    for (let j=0;j<R.h;j++) for (let i=0;i<R.w;i++){ const x=R.x0+i*R.step, y=R.y0+j*R.step, r=R.z[j*R.w+i]/10, ramp=Math.min(1,out(x,y)/400);
+      const z = r>0 ? r*ramp : r; P.push(x,y,z-0.3);
+      if (r>0) col.set(0xcfc7b4).lerp(new THREE.Color(0x8a8068), Math.min(1,r/180)); else col.set(0x6f9cba).lerp(new THREE.Color(0x1d4563), Math.min(1,-r/45));
+      col.convertSRGBToLinear(); C.push(col.r,col.g,col.b); }
+    for (let j=0;j<R.h-1;j++) for (let i=0;i<R.w-1;i++){ const x=R.x0+(i+.5)*R.step, y=R.y0+(j+.5)*R.step; if (out(x,y)===0) continue;
+      const a=j*R.w+i; I.push(a,a+1,a+R.w, a+1,a+R.w+1,a+R.w); }
+    const tg=new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(P,3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(C,3)); tg.setIndex(I); tg.computeVertexNormals();
+    // the scene's sun is tuned for white massing, so lit terrain is scaled down to read at its true colour
+    const terr=new THREE.Mesh(tg, std({vertexColors:true, color:0x9a9a9a, roughness:1})); terr.receiveShadow=true; G.add(terr);
+    const sea=new THREE.Shape([new THREE.Vector2(R.x0,R.y0), new THREE.Vector2(R.x0+(R.w-1)*R.step,R.y0), new THREE.Vector2(R.x0+(R.w-1)*R.step,R.y0+(R.h-1)*R.step), new THREE.Vector2(R.x0,R.y0+(R.h-1)*R.step)]);
+    sea.holes.push(new THREE.Path([new THREE.Vector2(bx0,by0), new THREE.Vector2(bx0,by1), new THREE.Vector2(bx1,by1), new THREE.Vector2(bx1,by0)]));
+    const water=new THREE.Mesh(new THREE.ShapeGeometry(sea), new THREE.MeshBasicMaterial({color:0x5b8db0, transparent:true, opacity:.22, depthWrite:false})); water.position.z=0.01; G.add(water); }
+  root3.add(G); }
+/* the port node: undersea cable landing, satellite fix, telemetry radio (port-node.js); each item names its layer */
+function addInfra(s){
+  OBJ.infra=null; const N=typeof PORT_NODE!=='undefined'&&PORT_NODE[s.id]; if (!N) return;
+  const G=new THREE.Group(), bm=basemapOf(s), [bx0,by0,bx1,by1]=bm?bm.bounds:s.extent, o={g:G, beams:{}, links:{}, mast:null};
+  for (const it of N.infra){
+    if (it.kind==='cable'){                                            // off the map: a bearing from the map edge, never a guessed route
+      const [X,Y]=it.at, d=Math.hypot(X,Y), ux=X/d, uy=Y/d, k=Math.min((bx1-ORB.cx)/ux, (by1-ORB.cy)/uy), ex=ORB.cx+ux*k, ey=ORB.cy+uy*k, far=900;
+      G.add(line([V(ex,ey,1), V(ex+ux*far,ey+uy*far,1)], 0x1f4f6e, 9, .9));
+      const pin=new THREE.Mesh(new THREE.ConeGeometry(9,30,4), std({color:0x1f4f6e, roughness:.4})); pin.rotation.x=-Math.PI/2; pin.position.copy(V(ex+ux*far,ey+uy*far,16)); G.add(pin);
+      const lab=textSprite(LL(it.label)+' · '+(d/1000).toFixed(1)+' km', 40, '#1f4f6e'); lab.position.copy(V(ex+ux*far,ey+uy*far,80)); lab.scale.set(lab.userData.aspect*48,48,1); G.add(lab); }
+    if (it.kind==='telemetry' && it.at){ const m=new THREE.Mesh(new THREE.CylinderGeometry(1.2,2.4,34,10), std({color:0x2b2b30, roughness:.4, metalness:.4})); m.rotation.x=Math.PI/2; m.position.copy(V(it.at[0],it.at[1],17)); G.add(m); o.mast=it.at;
+      const lab=textSprite(LL(it.label), 34, '#2b2b30'); lab.position.copy(V(it.at[0],it.at[1],44)); lab.scale.set(lab.userData.aspect*14,14,1); G.add(lab); } }
+  for (const ag of s.agents){ if (ag.type!=='boat' && ag.type!=='usv' && ag.type!=='vessel' && !/USV/.test(ag.id)) continue;
+    o.beams[ag.id]=line([V(0,0,0),V(0,0,1)], 0x6a3fb0, 4, .7); o.links[ag.id]=line([V(0,0,0),V(0,0,1)], 0x2b2b30, 3, .6); G.add(o.beams[ag.id], o.links[ag.id]); }
+  root3.add(G); OBJ.infra=o; }
+function updateInfra(k){
+  const o=OBJ.infra; if (!o) return; o.g.visible=$('optInfra').checked; if (!o.g.visible) return;
+  for (const id in o.beams){ const p=S.run.rows[id][k].pose, gap=!!S.run.rows[id][k].worst.gap;
+    o.beams[id].geometry.setFromPoints([V(p[1],p[2],3), V(p[1],p[2],260)]); o.beams[id].computeLineDistances(); o.beams[id].visible=!gap;
+    if (o.mast){ o.links[id].geometry.setFromPoints([V(p[1],p[2],3), V(o.mast[0],o.mast[1],32)]); o.links[id].computeLineDistances(); o.links[id].visible=!gap; } } }
+/* the live calculation for the selected machine at this moment: every term of the verdict, recomputed from the pose */
+function liveCalc(){
+  const el=$('calc'); if (!el) return; const on=VIEW==='site' && !GR.on && $('optCalc').checked; el.hidden=!on; if (!on) return;
+  const s=S.site, ag=s.agents.find(a=>S.sel?.kind==='agent'&&S.sel.id===a.id)||s.agents[0], row=S.run.rows[ag.id][S.k], p=row.pose, f=v=>Number.isFinite(v)?v.toFixed(2):'—';
+  if (row.worst.gap){ el.innerHTML=`<b>${esc(ag.id)} · t = ${S.t.toFixed(1)} s</b><p>${L('No position received: every term is unknown, so v = UNKNOWN (never PASS).','未收到位置：各项未知，故 v = UNKNOWN（绝不为 PASS）。')}</p>`; return; }
+  const terms=s.zones.filter(z=>z.applies.includes(ag.type)).map(z=>{ const sd=sdPoly(p[1],p[2],z._poly), h=row.hits.find(x=>x.ref===z.id); return {z, sd, h}; }).filter(x=>x.h).sort((a,b)=>a.h.c-b.h.c).slice(0,4);
+  const rowsH=terms.map(({z,sd,h})=>{ const out=z.kind==='keepout';
+    return `<tr class="${h.v==='BLOCK'?'b':h.v==='ESCALATE'?'e':''}"><td>${esc(LL(z.name))}</td><td>${out?'':'−'}${f(sd)} − ${f(ag.r)} − ${f(z.d)}</td><td>${f(h.c)}</td><td>${f(z.band)}</td><td>${h.v}</td></tr>`; }).join('');
+  el.innerHTML=`<b>${esc(ag.id)} · t = ${S.t.toFixed(1)} s · x = (${f(p[1])}, ${f(p[2])}${p[3]?', '+f(p[3]):''}) m</b>
+    <p class="f">c<sub>i</sub> = ±sd<sub>i</sub>(x) − r − d<sub>i</sub> &nbsp; v = BLOCK if c&lt;0, ESCALATE if c&lt;band, else PASS &nbsp; v(x) = worst over i</p>
+    <table><tr><th>${L('rule i','规则 i')}</th><th>±sd − r − d</th><th>c (m)</th><th>band</th><th>v</th></tr>${rowsH||`<tr><td colspan="5">${L('No rule applies to this machine here.','此处无适用规则。')}</td></tr>`}</table>
+    <p>${L('Signed distance to the rule boundary (+ outside), body radius r, setback d. Recomputed from the recorded pose each frame.','sd 为到规则边界的有向距离（外为正），r 为机体半径，d 为退让距离。每帧由记录位姿重新计算。')}${GZ.flat?'':' '+L('Drawn on the terrain; rules are evaluated in the site frame.','绘于地形之上；规则在场地坐标系中计算。')}</p>`; }
 /* synthetic sites: a white pad with a 10 m grid and 50 m index lines, so scale reads at a glance */
 function gridTexture(s){
   const [x0,y0,x1,y1]=s.extent, W=x1-x0, H=y1-y0, px=Math.min(4, 2048/Math.max(W,H)), c=document.createElement('canvas');
@@ -1803,7 +1885,7 @@ function showLeft(t){ S.ltab=t; for (const n of ['safety','layers','site']){ $('
   ({safety:paneSafety,layers:paneLayers, site:paneZones})[t](); }
 for (const n of ALL_TABS) $('tab-'+n).onclick = () => showTab(n);
 for (const n of ['safety','layers','site']) $('ltab-'+n).onclick = () => showLeft(n);
-for (const id of ['optSetback','optEgress','optField']) $(id).onchange = updateScene;
+for (const id of ['optSetback','optEgress','optField','optInfra','optCalc']) $(id).onchange = updateScene;
 $('optTop').onchange = render;
 
 async function loadSite(site){
@@ -2977,7 +3059,7 @@ function paneSafety(){
     const [value,tab]=val[l.id], key=tab==='proof'?'evidence':tab, ok=RV().tabs.includes(key)
     const mark=l.id===origin?'origin':reach.has(l.id)?'reached':''
     const tag=mark==='origin'?`<em class="ly-o">${L('starts here','起点')}</em>`:mark==='reached'?`<em class="ly-r">${L('reached','受影响')}</em>`:''
-    return `<li class="${mark}"><button type="button" data-safety="${tab}" ${ok?'':'disabled'} class="${S.tab===key?'current':''}"><span>${l.no}</span>${L(...l.name)} ${tag}<small>${ok?esc(value):'—'}</small></button>
+    return `<li class="${mark}"><button type="button" data-safety="${tab}" ${ok?'':'disabled'} class="${S.tab===key?'current':''}"><span>${l.no}</span><b class="ly-n">${L(...l.name)} ${tag}</b><small title="${esc(value)}">${ok?esc(value):'—'}</small></button>
       <details><summary>${L('Feeds, failures, checks, obligations','输入、失效、核查、义务')}</summary>
         <p>${esc(l.what)}</p>
         <dl><dt>${L('Takes from','输入自')}</dt><dd>${l.feeds.length?l.feeds.map(name).join(' · '):L('the previous cycle’s recovery','上一循环的恢复')}</dd>
@@ -2987,7 +3069,11 @@ function paneSafety(){
       </details></li>`
   }).join('')
   const trace=origin?L(`Now: the failure starts at ${name(origin)} and feeds straight into ${[...reach].map(name).join(', ')}.`,`此刻：失效始于${name(origin)}，并直接影响${[...reach].map(name).join('、')}。`):L('Now: no failure at this moment.','此刻：无失效。')
-  $('pane-safety').innerHTML=`<ol class="safety-list">${rows}</ol><p class="note">${esc(trace)}</p><p class="note">${L('The ten layers follow how an agent turns a mandate into a physical effect. Each takes from the layers before it, so a failure is traced along the loop. Standards are pointers for review, not claims of conformity.','十层沿智能体把授权变为物理效果的过程排列。每层承接前面的层，因此失效可沿回路追踪。所列标准供审查参考，不代表符合性声明。')}</p>`
+  const N=typeof PORT_NODE!=='undefined'&&PORT_NODE[s.id], lyr=id=>ETE_LAYERS.LAYERS.find(x=>x.id===id).no+' '+name(id);
+  const link=([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;
+  const node=!N?'':`<section class="port-node"><h3>${L('Port node · rules that apply here','港口节点 · 适用规则')}</h3><ul>${N.rules.map(r=>`<li><span class="lyr">${esc(lyr(r.layer))}</span>${esc(L(...r.rule))} ${link(r.src)}</li>`).join('')}</ul>
+    <h3>${L('Port node · infrastructure','港口节点 · 基础设施')}</h3><ul>${N.infra.map(i=>`<li><span class="lyr">${esc(lyr(i.layer))}</span><b>${esc(L(...i.label))}</b>${i.sourced?'':` <span class="as">${L('assumed','假设')}</span>`}. ${esc(L(...i.note))} ${(i.src||[]).map(link).join(' · ')}</li>`).join('')}</ul></section>`;
+  $('pane-safety').innerHTML=`<ol class="safety-list">${rows}</ol><p class="note">${esc(trace)}</p>${node}<p class="note">${L('The ten layers follow how an agent turns a mandate into a physical effect. Each takes from the layers before it, so a failure is traced along the loop. Standards are pointers for review, not claims of conformity.','十层沿智能体把授权变为物理效果的过程排列。每层承接前面的层，因此失效可沿回路追踪。所列标准供审查参考，不代表符合性声明。')}</p>`
 }
 $('pane-safety').onclick=e=>{
   const b=e.target.closest('[data-safety]')
