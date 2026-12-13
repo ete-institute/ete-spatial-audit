@@ -328,7 +328,7 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 /* The assembly occupies the available drawing area between the inspectors. */
 #assembly{position:absolute;inset:89px 425px 102px 333px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px;z-index:3}
 #assembly[hidden],.vsw [hidden],#proofBtn[hidden]{display:none}
-#stage #ishell{min-height:0;min-width:0;object-fit:contain;touch-action:none}
+#stage #ishell,#stage #tshell{min-height:0;min-width:0;object-fit:contain;touch-action:none}
 .as-heading,.as-foot,.as-key{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
 .as-heading .cap{color:var(--ash)}
 .as-foot{flex-direction:column}
@@ -357,6 +357,16 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 .safety-list span,.safety-list small{font:10.5px var(--mono);color:var(--ash)}
 .safety-list button.current,.safety-list button:hover{background:#f0f0ef;border-radius:7px}
 .safety-list button:disabled{opacity:.55;cursor:default}
+ol.safety-list{list-style:none;margin:0;padding:0}
+.safety-list li.origin>button{box-shadow:inset 3px 0 0 #d23c3c}
+.safety-list li.reached>button{box-shadow:inset 3px 0 0 #e0a020}
+.safety-list em{font:normal 10px var(--mono);margin-left:6px;padding:1px 6px;border-radius:999px}
+.safety-list .ly-o{background:#fbe3e3;color:#9c1f1f}
+.safety-list .ly-r{background:#fbefd6;color:#7a5200}
+.safety-list details{margin:0 5px 8px 34px;font-size:12px}
+.safety-list summary{cursor:pointer;color:var(--ash);font-size:11px}
+.safety-list dl{margin:6px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}
+.safety-list dt{color:var(--ash)}.safety-list dd{margin:0}
 @media(max-width:1440px){.top .chipx{display:none}}
 @media(min-width:901px) and (max-width:1180px){
   #assembly{inset:88px 365px 104px 295px}

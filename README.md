@@ -26,9 +26,9 @@ The receiver uses sample timestamps as arrival times with no allowance for netwo
 When the studio opens, you choose a role: Operator, Public authority, Civic auditor or Edge engineer. The role decides which panes load. Operators and engineers can review individual machines in Threats. Authorities and civic auditors see machines only as movement density. The Intent pane is available to operators, authorities and engineers. You can switch role at any time from the top bar.
 
 - **Sites:** use the site picker to switch between the Port of Barcelona USV trial, the Lüderitz kelp farm, the lunar south pole, the open-pit mine with a sensor gap, the container terminal, the building site and the data-centre campus.
-- **Main visual.** Intent assigns the fifteen evidence checks to 32 shell faces. Topos assigns the same checks to sectors of a ring made of triangles. Select a face or a check to isolate its dependencies, including when playback is paused. Red marks a finding and amber marks missing evidence.
+- **Main visual.** Intent draws the fifteen evidence checks as one irregular form: each check adds a rank-1 term to a 3-D tensor field over control, concealment and geometry, and the form is the level surface of that field (`dist/tensor-shell.js`). Topos assigns the same checks to sectors of a ring made of triangles. Select a part of the form or a check to inspect it.
 - **Other views.** Composition, Tensor, Field 3D, Site, Grid and Habitat provide context for the selected run. The old Stack and Voxel views have been retired. New exports omit the auxiliary voxel log. Existing signed decision bundles still verify.
-- **Safety layers.** Site inputs, observation, continuity, rule geometry, clearance, model advice, guardrail, intent checks, commitment and signed record form the ten navigation steps. These are a reviewer's map of the core architecture. The original legal categories remain under Domains. An imported ONNX file can be fingerprinted locally. The browser does not execute its forecasts.
+- **Safety layers.** Ten layers follow the agent's control loop: mandate, perception, world model, intent and plan, authorisation, actuation, physical envelope, signed record, independent oversight and recovery (`dist/layers-framework.js`). Each lists what it takes from other layers, how it fails, which check catches the failure, and the EU AI Act article, ISO/IEC 42001 clause, IEC 61508 or ISO 10218 requirement it relates to (pointers for review, not claims of conformity). The panel marks where the current failure starts and the layers it feeds straight into.
 - **Folders.** Observe holds inputs, assets and tracks. Analyse holds Intent, Threats and the verdict. Verify holds cryptography, review, impact and contest. Tools holds the model, testfield, chip, principles and pilot. Each role sees its available panes.
 - **Timeline.** Play follows the run. The mine replay offers six checkpoints. Use the header's Cryptography button to inspect the selected decision and its inclusion path.
 
@@ -106,7 +106,7 @@ Open `dist/index.html?t=53#intent`, `#topos` or `#proof` for direct access to th
 - a cover-up afterwards
 - attempts repeated after a BLOCK (persistence). ESCALATE warnings don't count as attempts.
 
-**The shell.** Each of the 15 checks owns tiles on a truncated icosahedron. A check's tiles dock when it verifies, dock in red when it flags, and keep drifting while its evidence is missing. You can run the audit two ways:
+**The form.** Each check k adds w_k · a_k(control) · b_k(concealment) · c_k(geometry), a separable (CP) term; the form is the surface where the normalised sum crosses 0.26, found by marching tetrahedra on a 40³ grid. Findings pull the form out in red, missing evidence enters with negative weight and dents it in amber, and verified checks stay light. The form is built from the evidence, so two runs with different evidence give different shapes. Reassemble adds the terms one at a time.
 
 - **Online:** audits up to the replay time, so the shell reassembles as the record arrives.
 - **Offline:** audits the whole record.

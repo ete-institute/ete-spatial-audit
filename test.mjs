@@ -204,3 +204,25 @@ assert.notDeepEqual(ring,modulePaths(53,'topos',3))
 assert.notDeepEqual(ring,modulePaths(70,'topos'))
 controller.stop()
 console.log('Passed mine preview, shell, Topos and paused selection checks')
+
+// tensor form: each check is one rank-1 term; the surface closes and every check shows on it
+{
+  const T=vm.runInContext(read('tensor-shell.js')+'\nETE_TENSOR',vm.createContext({}))
+  const f=demo.frames.find(f=>f.t===53), cs=T.fromStudio(f.checks), fld=T.field(cs), surf=T.surface(fld)
+  assert(surf.pos.length>0 && surf.pos.every(v=>v>=0&&v<=1))
+  const N=T.N; let edge=0
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++)for(const l of [0,N-1])edge=Math.max(edge,fld.F[(i*N+j)*N+l],fld.F[(i*N+l)*N+j],fld.F[(l*N+i)*N+j])
+  assert(edge<T.TAU,'surface must close inside the box')
+  const shown=new Set();for(let n=0;n<surf.pos.length/3;n++){const v=T.shares(fld.terms,surf.pos[3*n],surf.pos[3*n+1],surf.pos[3*n+2]);shown.add(v.indexOf(Math.max(...v)))}
+  assert.equal(shown.size,cs.filter(c=>c.status!=='missing').length,'every present check is visible')
+  const quiet=T.surface(T.field(T.fromStudio(demo.frames[0].checks)))
+  assert.notEqual(quiet.pos.length,surf.pos.length,'the form changes with the evidence')
+  // layers: ten, every link resolves, all reachable from the mandate
+  const Ly=vm.runInContext(read('layers-framework.js')+'\nETE_LAYERS',vm.createContext({}))
+  const ids=new Set(Ly.LAYERS.map(l=>l.id))
+  assert.equal(ids.size,10)
+  assert(Ly.edges().every(e=>ids.has(e.from)&&ids.has(e.to)))
+  assert.equal(new Set(['mandate',...Ly.downstream('mandate')]).size,10)
+  assert(Ly.downstream('perception').includes('envelope'))
+  console.log('Passed tensor form and control-loop layer checks')
+}
