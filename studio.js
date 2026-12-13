@@ -2924,7 +2924,7 @@ function tensorProfile(st){
   })
 }
 const assembled=()=>VIEW==='intent'||VIEW==='topos'
-const stageAssembly=ETE_ASSEMBLY.mount($('ishell'),i=>ETE_INTENT.choose(i))
+const stageAssembly=ETE_TENSOR.stage($('ishell'),i=>ETE_INTENT.choose(i))
 const FOLDERS=[
   [['Observe','观测'],['site','assets','field','run']],
   [['Analyse','分析'],['intent','threat','verdict','route','habitat']],
@@ -2949,28 +2949,45 @@ $('folders').onclick=e=>{
   if(b)showTab(b.dataset.folder)
 }
 function paneSafety(){
+  // the ten layers as the agent's control loop (layers-framework.js); live values from this run
   const s=S.site, a=s.agents.find(x=>S.sel?.kind==='agent'&&S.sel.id===x.id)||s.agents[0]
   const row=S.run.rows[a.id][S.k], w=row.worst
   const observed=(s.observed||s._imported)&&!s._probeOnly
   const rx=observed?ETE_AUDIT.receive(a,S.t):null
-  const items=[
-    ['Site inputs','场地输入',s.geo?.crs||L('Local','本地'),'site'],
-    ['Observation','观测',!rx?L('Simulated','模拟'):rx.last?fmtT(rx.last[0]):'—','run'],
-    ['Continuity','连续性',!rx?'—':rx.open?L('Overdue','超时'):rx.usual?L('Tracking','跟踪中'):'…','threat'],
-    ['Rule geometry','规则几何',s.zones.length+' '+L('zones','分区'),'assets'],
-    ['Clearance','净空',mm(w.c),'verdict'],
-    ['Model advice','模型建议',L('Illustrative','示意'),'model'],
-    ['Guardrail','安全判定',w.v,'verdict'],
-    ['Intent checks','意图核查','15','intent'],
-    ['Commitment','承诺',S.ev?'SHA-256':'…','evidence'],
-    ['Signed record','签名记录',S.ev?'P-256':'…','proof']
-  ]
-  const box=$('pane-safety')
-  const rows=items.map(([en,zh,value,t],i)=>{
-    const key=t==='proof'?'evidence':t, ok=RV().tabs.includes(key)
-    return `<button type="button" id="safety-${i+1}" data-safety="${t}" ${ok?'':'disabled'} class="${S.tab===key?'current':''}"><span>${String(i+1).padStart(2,'0')}</span>${L(en,zh)}<small>${ok?esc(value):'—'}</small></button>`
+  let st=null; try{ st=RV().tabs.includes('intent')?ETE_INTENT.current():null }catch(e){ st=null }
+  const chk=id=>st?.checks?.find(c=>c.id===id)?.status
+  const gapFlag=rx?.open||chk('cause')==='Flag'
+  const val={
+    mandate:[chk('instruction')==='Verified'?L('Recorded','已记录'):L('Not recorded','未记录'),'intent'],
+    perception:[!rx?L('Simulated','模拟'):rx.open?L('Overdue','超时'):rx.usual?L('Tracking','跟踪中'):'…','threat'],
+    world:[s.geo?.crs||L('Local','本地'),'site'],
+    plan:[chk('agentplan')==='Flag'?L('Own plan likely','可能自主计划'):chk('agentplan')==='Verified'?L('No own plan','无自主计划'):L('Unknown','未知'),'intent'],
+    authorise:[s.zones.length+' '+L('zones','分区'),'assets'],
+    actuation:[!rx?L('Simulated','模拟'):rx.last?fmtT(rx.last[0]):'—','run'],
+    envelope:[w.v+' · '+mm(w.c),'verdict'],
+    record:[S.ev?'SHA-256 · P-256':'…','proof'],
+    oversight:[S.ev?L('Receipts','回执'):'…','review'],
+    recovery:[w.v==='BLOCK'||w.v==='UNKNOWN'?L('Safe stop','安全停止'):L('Monitoring','监测中'),'contest']
+  }
+  // where this moment's failure starts, and every layer it reaches along the feeds
+  const origin=gapFlag?'perception':chk('agentplan')==='Flag'?'plan':w.v==='BLOCK'||w.v==='UNKNOWN'?'envelope':null
+  const reach=new Set(origin?ETE_LAYERS.downstream(origin,1):[])
+  const name=id=>{const l=ETE_LAYERS.LAYERS.find(x=>x.id===id);return l?L(...l.name):id}
+  const rows=ETE_LAYERS.LAYERS.map(l=>{
+    const [value,tab]=val[l.id], key=tab==='proof'?'evidence':tab, ok=RV().tabs.includes(key)
+    const mark=l.id===origin?'origin':reach.has(l.id)?'reached':''
+    const tag=mark==='origin'?`<em class="ly-o">${L('starts here','起点')}</em>`:mark==='reached'?`<em class="ly-r">${L('reached','受影响')}</em>`:''
+    return `<li class="${mark}"><button type="button" data-safety="${tab}" ${ok?'':'disabled'} class="${S.tab===key?'current':''}"><span>${l.no}</span>${L(...l.name)} ${tag}<small>${ok?esc(value):'—'}</small></button>
+      <details><summary>${L('Feeds, failures, checks, obligations','输入、失效、核查、义务')}</summary>
+        <p>${esc(l.what)}</p>
+        <dl><dt>${L('Takes from','输入自')}</dt><dd>${l.feeds.length?l.feeds.map(name).join(' · '):L('the previous cycle’s recovery','上一循环的恢复')}</dd>
+        <dt>${L('Fails by','失效方式')}</dt><dd>${l.fails.map(esc).join(' · ')}</dd>
+        <dt>${L('Caught by','由此发现')}</dt><dd>${l.detect.map(esc).join(' · ')}</dd>
+        <dt>${L('Answers to','对应义务')}</dt><dd>${l.cites.map(esc).join(' · ')}</dd></dl>
+      </details></li>`
   }).join('')
-  box.innerHTML=`<div class="safety-list">${rows}</div><p class="note">${L('Geometry sets the verdict. The model can add caution. Intent checks explain what the evidence supports.','几何决定判定，模型可增加谨慎程度。意图核查说明证据能支持什么。')}</p>`
+  const trace=origin?L(`Now: the failure starts at ${name(origin)} and feeds straight into ${[...reach].map(name).join(', ')}.`,`此刻：失效始于${name(origin)}，并直接影响${[...reach].map(name).join('、')}。`):L('Now: no failure at this moment.','此刻：无失效。')
+  $('pane-safety').innerHTML=`<ol class="safety-list">${rows}</ol><p class="note">${esc(trace)}</p><p class="note">${L('The ten layers follow how an agent turns a mandate into a physical effect. Each takes from the layers before it, so a failure is traced along the loop. Standards are pointers for review, not claims of conformity.','十层沿智能体把授权变为物理效果的过程排列。每层承接前面的层，因此失效可沿回路追踪。所列标准供审查参考，不代表符合性声明。')}</p>`
 }
 $('pane-safety').onclick=e=>{
   const b=e.target.closest('[data-safety]')

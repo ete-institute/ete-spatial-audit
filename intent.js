@@ -249,7 +249,7 @@ function pane(){
   const agentId=current().a.id
   const ids = movers().map(a => a.id)
   $('pane-intent').innerHTML = `<span class="cap">${L('Runs in this browser · ete-intent 0.2 · ete.intent-space.v1', '在本浏览器运行 · ete-intent 0.2 · ete.intent-space.v1')}</span><h2>${L('Intent', '意图')}</h2>
-   <p>${L('Each group of faces represents a check. Select a face to trace its dependencies. Amber stays apart while evidence is missing.', '每组面片代表一项核查。选择面片可追踪依赖关系。缺失证据的琥珀色面片保持分离。')}</p>
+   <p>${L('Each check adds one term to a 3-D tensor field over control, concealment and geometry; the form is where the field crosses its threshold. Findings pull it out in red, missing evidence dents it in amber. Select a part to trace its check.', '每项核查为“控制、隐蔽、几何”三轴上的三维张量场增加一项；形体即该场越过阈值之处。发现以红色向外拉伸，缺失证据以琥珀色凹陷。选择某一部分可追踪其核查。')}</p>
    <div id="selectedCheck"></div>
    <button id="inspect-proof" type="button" class="btn solid">${L('Verify this decision','核验判定')}</button>
    <div class="row" style="flex-wrap:wrap;gap:6px"><select id="iagent" aria-label="${L('Machine', '机器')}">${ids.map(x => `<option${x === agentId ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
