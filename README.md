@@ -1,6 +1,6 @@
 # ÉTÈ Spatial · Coupling Space Studio
 
-Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS. There is no build step. Every script ships in `dist`, including three.js r128 in `dist/vendor` (MIT, see `three.LICENSE`), so the studio loads and runs with no network. The one optional network call is the Spanish national orthophoto (IGN PNOA WMS) behind the Barcelona site view, and it only loads when you open that view.
+Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS. There is no build step. Every script ships in `dist`, including three.js r128 in `dist/vendor` (MIT, see `three.LICENSE`) and the map data in `dist/basemaps.js`, so the studio loads and runs with no network.
 
 Run `node test.mjs` with Node 24. It runs the studio's own site, geometry, run and import code, plus the audit core and the intent analysis, with no browser.
 
@@ -14,6 +14,20 @@ When the studio opens, you choose a role: Operator, Public authority, Civic audi
 - **Side panes:** Verdict, Run, Assets, Review, Route, Habitat, Stack, Field, Model, Test, Learn, Impact, Chip, Evidence, Intent, Contest and Pilot. Which of these you see depends on your role.
 
 The mine with a sensor gap is synthetic. Haul truck HT-21 reports `lidar_off`, goes silent from 40 s to 70 s and reports `lidar_on` when it comes back. Every sample it sent passes.
+
+## Maps
+
+Three examples are at real places, each in its own coordinate system, with openly licensed imagery bundled into the app:
+
+| Site | Coordinate system | Imagery and data |
+|---|---|---|
+| Port of Barcelona | ETRS89 / UTM zone 31N (EPSG:25831) | PNOA orthophoto, 1 m, © Instituto Geográfico Nacional, CC BY 4.0; OpenStreetMap coastline, quays and buildings, ODbL |
+| Lüderitz kelp farm | WGS 84 / UTM zone 33S (EPSG:32733) | Copernicus Sentinel-2 L2A true colour, 10 m (free and open); OpenStreetMap, ODbL |
+| Lunar south pole | Moon south polar stereographic, sphere 1737.4 km | LRO LOLA LDEM_875S_5M, 5 m (NASA PDS, public domain): hillshade and 10 m contours |
+
+Each site's local metres are its projected grid minus an origin, x east and y north along the grid. In Barcelona the water, quays and fairway are real; the test area, moored vessel, bunkering point and swimmers' edge are placed on them and tagged assumed. The lunar base sits on the outer rim of Shackleton crater, where slopes under it are 11° or less; the ice permit area is a layout choice, not a claim of ice. In the Site view a read-out shows the coordinate system, the coordinates and latitude/longitude under the cursor (and height on the Moon), a scale bar, grid north with its angle to true north, and the data credits. The other four examples are synthetic and say so: they have a metre grid and no real location.
+
+`python tools/basemaps.py` rebuilds `dist/basemaps.js` from the sources (needs network and numpy, pillow, pyproj, shapely, rasterio).
 
 ## Verdicts
 
@@ -33,9 +47,13 @@ The most severe verdict wins.
 
 ## Importing a run
 
-Import a GeoJSON FeatureCollection of zones and a plain UTF-8 CSV of samples, both in the same local metre frame. The templates are in the import dialog. The CSV header:
+Open the **Import** tab and drop a GeoJSON FeatureCollection of zones and a plain UTF-8 CSV of samples, both in the same coordinates. The templates are in that tab.
+
+**Coordinates.** Choose them in the tab, or let the file decide: a GeoJSON `crs` member is honoured; otherwise coordinates are read as longitude/latitude (the GeoJSON standard), unless read that way the site would span more than 50 km, in which case they are local metres. Supported: longitude/latitude (EPSG:4326), Web Mercator (EPSG:3857), WGS 84 UTM zones (EPSG:326xx, 327xx), ETRS89 UTM zones (EPSG:258xx) and local metres. Longitude/latitude and Web Mercator are projected to the UTM zone of the site, so clearances are in metres to within the UTM scale error (under 0.04 %). The evidence records the coordinate system and origin inside its signature. The CSV header:
 
     t,agent,type,x,y,z,r,model,action,reason
+
+Use `lon,lat` in place of `x,y` for longitude/latitude.
 
 Rules for the CSV:
 
@@ -86,3 +104,7 @@ This is a read-only review application. It does not command equipment, decide le
 `main` holds the source. The `gh-pages` branch holds only the contents of `dist`. Run `node test.mjs` before publishing. To make the release commit, run `git subtree split --prefix=dist main`, then publish that commit to `gh-pages`.
 
 `node package.mjs` rebuilds two copies outside the repository, in the parent folder: the single-file app (`ETE-Spatial-Audit.html`) and a ZIP of `dist`. Keep imported records, exports and review notes out of the repository.
+
+---
+
+Linearity Sphere is a trading name of ÉTÉ SPATIAL LTD (Company No. 17556437).

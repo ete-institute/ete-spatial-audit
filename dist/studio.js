@@ -1657,7 +1657,8 @@ function panePilot(){
   $('pane-pilot').innerHTML = `<h2>${L('From this studio to your site','从本工作室到您的场地')}</h2>
    <p>${L('What you bring at each step and what you get back. Raw coordinates and floor plans stay on your side throughout.','每一步您提供什么、得到什么。原始坐标与平面图始终留在您这一方。')}</p>
    ${ph.map(([n,t,items]) => `<div class="phase"><span class="cap">${n}</span><b>${t}</b><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('')}
-   <p class="note">${L('Contact','联系')}: partnership@etespatial.com</p>`;
+   <p class="note">${L('Contact','联系')}: partnership@etespatial.com</p>
+   <p class="note">${L('Linearity Sphere is a trading name of ÉTÉ SPATIAL LTD (Company No. 17556437)','Linearity Sphere 是 ÉTÉ SPATIAL LTD（公司编号 17556437）的商号')}</p>`;
 }
 
 function inspector(){
