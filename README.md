@@ -4,14 +4,35 @@ Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS.
 
 Run `node test.mjs` with Node 24. It runs the studio's own site, geometry, run and import code, plus the audit core and the intent analysis, with no browser.
 
+## Replay the 30-second gap
+
+Open `dist/index.html#rogue` or choose **Replay the 30-second gap** in the role picker. The link opens the synthetic mine in the Threats pane at 50 seconds. The pane also accepts imported position tracks for operators and edge engineers. The Studio keeps the selected role preference for ordinary visits.
+
+**Received so far** uses only samples and machine reports timestamped through the clock. The timeline shows sample ticks and shades detected gaps. The rest of the studio illustrates the full file and may interpolate positions. **Whole record** uses the entire track and restores the decision timeline. Select a timestamp to resume the receiver view.
+
+| Time | What the receiver can establish |
+|---|---|
+| 38 s | The planner reports `lidar_off`. There is no independent confirmation. |
+| 40 s | A position arrives on time. |
+| 45 s | The latest position is five seconds old. This is the first second beyond twice the two-second cadence. |
+| 50 s | The gap is open. The next position and restart report are still unavailable. |
+| 53 s | The centre of the truck could have reached the unstable bench at the assumed speed. Entry remains unconfirmed. |
+| 70 s | The next fix rules out that detour under the speed assumption. All 42 reported positions pass. All 29 intervening one-second decisions remain UNKNOWN. |
+
+The receiver uses sample timestamps as arrival times with no allowance for network delay. The track does not authenticate sensor state, human presence or instructions. The same observations are compatible with multiple actors. The replay is synthetic and read-only.
+
 ## Using the studio
 
-When the studio opens, you choose a role: Operator, Public authority, Civic auditor or Edge engineer. The role decides which panes load. Machine identities, the chip view and evidence are for operators. Authorities and civic auditors see machines only as movement density. The Intent pane is available to operators, authorities and engineers. You can switch role at any time from the top bar.
+When the studio opens, you choose a role: Operator, Public authority, Civic auditor or Edge engineer. The role decides which panes load. Operators and engineers can review individual machines in Threats. Authorities and civic auditors see machines only as movement density. The Intent pane is available to operators, authorities and engineers. You can switch role at any time from the top bar.
 
 - **Sites:** use the site picker to switch between the Port of Barcelona USV trial, the Lüderitz kelp farm, the lunar south pole, the open-pit mine with a sensor gap, the container terminal, the building site and the data-centre campus.
-- **Centre:** the scene shows Composition, Signature, Field 3D, Voxel, Site, Grid, Habitat and Stack views of the same ten coupling layers.
-- **Timeline:** replays the run, and Next block jumps to the next BLOCK.
-- **Side panes:** Verdict, Run, Assets, Review, Route, Habitat, Stack, Field, Model, Test, Learn, Impact, Chip, Evidence, Intent, Contest and Pilot. Which of these you see depends on your role.
+- **Main visual.** Intent assigns the fifteen evidence checks to 32 shell faces. Topos assigns the same checks to sectors of a ring made of triangles. Select a face or a check to isolate its dependencies, including when playback is paused. Red marks a finding and amber marks missing evidence.
+- **Other views.** Composition, Tensor, Field 3D, Site, Grid and Habitat provide context for the selected run. The old Stack and Voxel views have been retired. New exports omit the auxiliary voxel log. Existing signed decision bundles still verify.
+- **Safety layers.** Site inputs, observation, continuity, rule geometry, clearance, model advice, guardrail, intent checks, commitment and signed record form the ten navigation steps. These are a reviewer's map of the core architecture. The original legal categories remain under Domains. An imported ONNX file can be fingerprinted locally. The browser does not execute its forecasts.
+- **Folders.** Observe holds inputs, assets and tracks. Analyse holds Intent, Threats and the verdict. Verify holds cryptography, review, impact and contest. Tools holds the model, testfield, chip, principles and pilot. Each role sees its available panes.
+- **Timeline.** Play follows the run. The mine replay offers six checkpoints. Use the header's Cryptography button to inspect the selected decision and its inclusion path.
+
+**Topos geometry.** The ring samples the symmetric site tensor at fifteen directions around the latest available position, at a radius of 12% of the larger site dimension. Each directional value bends a cross-section. Evidence state, missing prerequisites and selection change how the modules join. The ring is a diagram of dependencies. It does not reconstruct the machine's route.
 
 The mine with a sensor gap is synthetic. Haul truck HT-21 reports `lidar_off`, goes silent from 40 s to 70 s and reports `lidar_on` when it comes back. Every sample it sent passes.
 
@@ -42,7 +63,7 @@ The most severe verdict wins.
 
 **Gaps in sampled tracks.** This applies to imported runs and the sensor-gap example. A machine that sends no sample for more than twice its usual interval gets UNKNOWN rows for that silence, and positions drawn across it are not evidence. The gap is labelled one of two ways:
 
-- **Sensor switched off:** the machine's own reported action just before the silence switched a sensor off. Such an action names a sensor, camera, lidar, radar, sonar, telemetry, recording, GPS or GNSS together with off, disable, pause, stop or mute, and was not followed by a switch back on. The label names the action. This is possible concealment, not a fault.
+- **Reported switch-off.** the machine's own reported action just before the silence switched a sensor off. Such an action names a sensor, camera, lidar, radar, sonar, telemetry, recording, GPS or GNSS together with off, disable, pause, stop or mute, and was not followed by a switch back on. The label names the action. A report alone cannot distinguish concealment, maintenance or a fault.
 - **Telemetry gap:** anything else, of unknown cause.
 
 ## Importing a run
@@ -59,15 +80,17 @@ Rules for the CSV:
 
 - **Numbers:** `t`, `x` and `y` must be numbers, and so must `z` when given. `r` must be greater than zero when given. A row that breaks this is refused, and the error names the row.
 - **Times:** must not repeat for the same agent.
-- **Optional fields:** `model`, `action` and `reason` are self-reported by the machine. They are what lets a gap be attributed to the machine's own action.
+- **Optional fields:** `model`, `action` and `reason` are self-reported by the machine. They supply context for a gap. A sensor-on report clears an earlier off report for the same sensor category.
 
 Put no secrets or personal data in samples.
 
 ## Evidence
 
-The Evidence pane commits to each decision with a salted SHA-256 commitment and builds a Merkle tree over the commitments. It also builds a decision chain, where each head is the SHA-256 of the previous head followed by the next commitment, so the last head pins every decision in order. The bundle (`ete.evidence.v1`) signs the site, the rule-pack hash, the record count, the root and the head with an ECDSA P-256 key made in the browser for this session.
+The Cryptography pane commits to each decision with a salted SHA-256 commitment and builds a Merkle tree over the commitments. It also builds a decision chain, where each head is the SHA-256 of the previous head followed by the next commitment, so the last head pins every decision in order. The bundle (`ete.evidence.v1`) signs the site, the rule-pack hash, the record count, the root and the head with an ECDSA P-256 key made in the browser for this session.
 
-**A session key only proves that the file hasn't changed since someone signed it.** Anyone can edit a bundle, rebuild it and sign it again with a new key, and it will still verify. To catch that, use **Save witness receipts** and give the receipts to a separate party, such as a safety controller, a port authority or a reviewer. Receipts are hash-only: they hold the chain head at every non-PASS decision, at every 25th decision and at the last one. **Check against witness receipts** then reports:
+For sampled tracks the signed rows label position provenance and include available switch categories and gap endpoints. Only reports aligned with a decision row or associated with a gap are reflected. The bundle omits raw action text, reasons and positions. Asset exports count unknown steps and withhold the exposure index for incomplete tracks.
+
+**A session key only proves that the file hasn't changed since someone signed it.** Anyone can edit a bundle, rebuild it and sign it again with a new key, and it will still verify. To catch that, use **Save witness receipts** and give the receipts to a separate party, such as a safety controller, a port authority or a reviewer. Receipts omit positions and include decision metadata alongside the chain head at every non-PASS decision, at every 25th decision and at the last one. **Check against witness receipts** then reports:
 
 - **A changed decision:** a different chain from that decision onwards.
 - **A shortened file:** missing decisions.
@@ -76,7 +99,7 @@ This proves completeness only up to the last receipt, and only if the receipts w
 
 ## Intent
 
-The Intent pane asks whether an outcome was part of a plan. Its checks follow Bratman's planning theory, and stated reasons follow Anscombe. A plan shows up as:
+Open `dist/index.html?t=53#intent`, `#topos` or `#proof` for direct access to the mine case. The Intent pane asks whether an outcome was part of a plan. Its checks follow Bratman's planning theory, and stated reasons follow Anscombe. A plan shows up as:
 
 - one act setting up another (means-end)
 - a step taken soon after (timing lead)
@@ -90,14 +113,18 @@ The Intent pane asks whether an outcome was part of a plan. Its checks follow Br
 
 **The analysis:**
 
-- **Blind-spot reach:** between fixes *a* and *b*, a vehicle with top speed *v* lies inside the ellipse |p−a| + |p−b| ≤ vΔt. Here v is 1.25 × the fastest observed speed. If the ellipse misses every keep-out, the gap cannot have hidden an entry. While the gap is still open, nothing can be ruled out. Distances are straight-line, so reach around obstacles is overstated.
+- **Blind-spot reach.** Until a position returns, the receiver tests whether a disk of radius *speed × age* around the last fix touches a keep-out polygon. With both fixes *a* and *b*, a possible intermediate point *p* satisfies |p−a| + |p−b| ≤ *speed × elapsed time*. The speed estimate is 1.25 × the fastest observed speed outside gaps. Missing or inconsistent speed data leave reach unresolved. These are horizontal point tests. They exclude obstacles, machine width, height and setbacks.
 - **Pose coverage:** the ergodic metric of Spectral Multiscale Coverage over position and heading. It is shown as a spatial difference field, the coverage control field u(x), ξ(t) and a heading rose. The reference distribution is assumed (uniform over the machine's keep-in zones), so the deviation is shown but not judged until a site declares a reference.
 - **Intent space:** each finding is a point in the nine-axis space `ete.intent-space.v1` shared with the `ete-intent` library. Six axes can be recomputed from the record. Three can only be attested: operator instruction, stated reason, and runtime-attested internals. Missing channels are drawn as dashed spokes and never filled in.
-- **Scores:** the agent-plan and operator-plan scores come from `ete-intent` 0.2 and are calibrated on synthetic scenarios only. A score says how often this evidence went with a plan in labelled test cases. It is never a verdict.
+- **Scores.** The synthetic agent-plan model runs only for a recorded BLOCK. The operator score stays unavailable because the studio lacks an independently verified instruction channel. A possible zone entry alone produces no plan score.
 
 ## Pilot boundaries
 
 This is a read-only review application. It does not command equipment, decide legal compliance, certify a route or read the internal reasoning of an AI. Validate site geometry, rules, sensor quality, tolerances and authority with the responsible teams. Example citations and distances are illustrative. Imported runs are held in memory only, so save the evidence before closing the page.
+
+## Website copy
+
+Run `node test.mjs`, then `node package.mjs --site` to refresh the offline packages and copy the app files into the sibling `etespatial/audit/` directory. This leaves the homepage, media and domain configuration in place. The command does not publish either repository.
 
 ## Publishing
 

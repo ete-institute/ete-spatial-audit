@@ -77,10 +77,47 @@ await vm.runInContext(`(async () => {
   assert.equal(ETE_AUDIT.reachMeets([0,0],[30,0],NaN,box), true)
   assert.equal(ETE_AUDIT.reachMeets([0,0],[30,0],10,box), true)                         // impossible fixes: cannot rule anything out
 
-  // intent: online inside the open gap nothing is ruled out; offline the reach ellipse clears both keep-outs
+  // The receiver must agree with the truncated track at every clock tick.
   S.site = mine; S.run = mrun
+  const rx = t => ETE_AUDIT.receive(ht,t)
+  const zones=mine.zones.filter(z=>z.kind==='keepout')
+  for(let t=0;t<=110;t++){
+    const clipped = {track:ht.track.filter(p=>p[0]<=t),context:Object.fromEntries(Object.entries(ht.context).filter(([time])=>+time<=t))}
+    assert.deepEqual(rx(t), ETE_AUDIT.receive(clipped,t))
+    assert.equal(rx(t).actor,null)
+    assert.equal(rx(t).open,t>44 && t<70)
+  }
+  assert.equal(rx(37).reports.length,0)
+  assert.equal(rx(38).reports[0].action,'lidar_off')
+  assert.equal(rx(40).age,0)
+  assert.equal(rx(44).gaps.length,0)
+  assert.equal(rx(45).gaps[0].to,null)
+  assert.equal(rx(50).gaps[0].silent_s,10)
+  assert.equal(rx(70).gaps[0].to,70)
+  const reached=t=>Array.from(ETE_AUDIT.reachAt(rx(t),zones)[0].hit,z=>z.id)
+  assert.deepEqual(reached(52),[])
+  assert.deepEqual(reached(53),['bench'])
+  assert.deepEqual(reached(70),[])
+  const normal={track:Array.from({length:56},(_,i)=>[i*2,20+i*3.6,76])}
+  assert.equal(ETE_AUDIT.receive(normal,50).open,false)
+  for(const context of [{},{38:{action:'lidar_off',reason:'authorised service'}},ht.context]){
+    const paused=ETE_AUDIT.receive({...ht,context},53)
+    assert(paused.open && paused.actor===null)
+    assert.equal(ETE_AUDIT.reachAt(paused,zones)[0].hit[0].id,'bench')
+  }
+  const mixed={track:[[0,1,1],[2,1,1],[4,1,1],[15,1,1]],context:{2:{action:'lidar_off'},4:{action:'camera_on'}}}
+  assert.equal(ETE_AUDIT.gaps(mixed)[0].action,'lidar_off')
+  assert.equal(ETE_AUDIT.reachAt(ETE_AUDIT.receive(mixed,10),zones)[0].bounded,false)
+  assert.equal(ETE_AUDIT.receive({track:[]},10).last,undefined)
   const st = (cut, id) => ETE_INTENT.analyse(ht, cut).checks.find(c => c.id === id)
-  assert.equal(st(50, 'reach').status, 'Flag'); assert.equal(st(50, 'outcome').status, 'Flag')
+  assert.equal(ETE_INTENT.analyse(ht,40).G.length,0)
+  assert.equal(st(50, 'reach').status, 'Unknown'); assert.equal(st(50, 'outcome').status, 'Unknown')
+  const active=ETE_INTENT.analyse(ht,53)
+  assert.equal(active.f.cleanup,null)
+  assert.equal(active.sa,null); assert.equal(active.so,null)
+  assert.equal(active.checks.find(c=>c.id==='reach').status,'Flag')
+  assert(!JSON.stringify(active.checks).includes('70.0 s'))
+  assert(!active.R.some(r=>r.t>40))
   assert.equal(st(110, 'cause').status, 'Flag'); assert.equal(st(110, 'reach').status, 'Verified'); assert.equal(st(110, 'outcome').status, 'Verified')
   assert.equal(st(110, 'coverage').status, 'Unknown')                                    // no declared reference: shown, not judged
   const port = prepare(structuredClone(SITES.find(s => s.id === 'port'))); S.site = port; S.run = runSite(port)
@@ -135,3 +172,35 @@ await vm.runInContext(`(async () => {
   assert(!new TextDecoder().decode(ETE_AUDIT.signedPayload({...pay, geo:undefined})).includes('geo'))
   console.log('Passed fail-safe, site, gap, import, chain, witness, reach, intent, projection and map checks')
 })()`, context)
+
+// Exercise the same assembly controller and mine checkpoints used by the homepage.
+// A canvas fixture records module paths without a GPU or a video render.
+const {minePreview}=await import('./tools/hero.mjs')
+const demo=await minePreview()
+assert.equal(demo.frames.length,6)
+assert.equal(demo.decisions.filter(r=>r.position_source==='missing').length,5)
+assert.equal(demo.decisions.find(r=>r.t===53).reported_off_s,38)
+assert(demo.frames.every(f=>f.field.length===15 && f.field.every(Number.isFinite)))
+assert.notDeepEqual(demo.frames[0].field,demo.frames.at(-1).field)
+const paths=[]
+const pen=new Proxy({moveTo(x,y){assert(Number.isFinite(x+y));paths.push([x,y])}}, {get:(obj,key)=>obj[key]??(()=>{})})
+let paint=null
+const page=vm.createContext({matchMedia:()=>({matches:true}),requestAnimationFrame:f=>{paint=f;return 1},cancelAnimationFrame:()=>{}})
+const assembly=vm.runInContext(read('assembly.js')+'\nETE_ASSEMBLY',page)
+const controller=assembly.mount({width:800,height:800,getContext:()=>pen},()=>{})
+const modulePaths=(time,shape,selected=null)=>{
+  const f=demo.frames.find(f=>f.t===time)
+  paths.length=0
+  controller.set(f.checks,shape,f.field,selected)
+  paint(100)
+  return paths.slice()
+}
+const shell=modulePaths(40,'intent')
+assert(shell.length>=32)
+assert.notDeepEqual(shell,modulePaths(53,'intent'))
+const ring=modulePaths(53,'topos')
+assert(ring.length>=180)
+assert.notDeepEqual(ring,modulePaths(53,'topos',3))
+assert.notDeepEqual(ring,modulePaths(70,'topos'))
+controller.stop()
+console.log('Passed mine preview, shell, Topos and paused selection checks')

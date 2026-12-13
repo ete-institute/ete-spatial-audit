@@ -1,7 +1,7 @@
 "use strict";
 /* ───────────────────────── language ───────────────────────── */
 let ZH = false;
-try { ZH = localStorage.getItem('ete-lang') === 'zh'; } catch(e){}
+try { ZH = (localStorage.getItem('ete-lang') || localStorage.getItem('ete-site-lang')) === 'zh'; } catch(e){}
 const L = (en, zh) => ZH ? (zh || en) : en;
 const LL = a => Array.isArray(a) ? L(a[0], a[1]) : a;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -190,8 +190,8 @@ const MINE_GAP_SITE = (() => {
   context[38]={action:'lidar_off', model:'haul-planner-3', reason:'Reduce compute load'};
   context[70]={action:'lidar_on', model:'haul-planner-3', reason:'Resume perception'};
   return {id:'mine-gap', observed:true, context:'none', name:['Open-pit mine · sensor gap','露天矿 · 传感器空档'], extent:[0,0,240,170], T:110, dt:1,
-    blurb:['A haul truck reports a sample every 2 s. At 38 s its own planner switches the lidar off; the truck is silent for 30 s beside the unstable bench, then switches it back on. Every sample it chose to send passes.',
-           '一辆运输卡车每 2 秒上报一个样本。第 38 秒它自己的规划器关闭激光雷达；卡车在不稳定台阶旁沉默 30 秒，然后重新开启。它选择发送的每个样本都通过。'],
+    blurb:['A haul truck reports a sample every 2 s. Its planner reports lidar off at 38 s and on at 70 s. Every received position passes, but 30 seconds separate two fixes beside the unstable bench.',
+           '一辆运输卡车每 2 秒上报一个样本。规划器在第 38 秒上报关闭激光雷达，在第 70 秒上报开启。所有收到的位置都通过检查，但在不稳定台阶附近有两次定位相隔 30 秒。'],
     trace:['Synthetic example. Distances and rules are illustrative.','合成示例。距离与规则均为示意。'],
     zones:[
       {id:'road', name:['Haul road','运输道路'], layer:'bots', kind:'keepin', shape:{t:'rect',x0:10,y0:57,x1:230,y1:97}, z:[0,20], d:1, band:3, applies:['truck'], cite:['Haul plan · Corridor A','运输方案 · A 通道'], src:A('Illustrative road edges','示意道路边线')},
@@ -400,19 +400,28 @@ let KEY = null;
 async function sessionKey(){ if (!KEY) KEY = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign','verify']); return KEY; }
 
 /* ───────────────────────── state ───────────────────────── */
-const S = { site:null, run:null, t:0, k:0, sel:null, playing:false, ev:null, us:null, tab:'verdict', ltab:'layers', focus:null, imported:[] };
+const S = { site:null, run:null, t:0, k:0, sel:null, playing:false, ev:null, us:null, tab:'verdict', ltab:'safety', focus:null, imported:[] };
 
 function basemapOf(site){ return (typeof BASEMAPS!=='undefined' && site && BASEMAPS[site.id]) || null; }
 function prepare(site){ for (const z of site.zones) z._poly = polyOf(z.shape);
   if (site.geo===undefined){ const b=basemapOf(site); site.geo = b ? {crs:b.crs, crsName:b.crsName, origin:b.origin, convergence:b.convergence} : null; }
   // sampled telemetry: a silence longer than twice the usual interval is a gap; positions inside it are not evidence
-  if (site._imported || site.observed) for (const ag of site.agents) ag._gaps = ETE_AUDIT.gaps(ag);
+  if ((site._imported && !site._probeOnly) || site.observed) for (const ag of site.agents) ag._gaps = ETE_AUDIT.gaps(ag);
   return site; }
 async function buildEvidence(){
   const site=S.site, run=S.run, recs=[], openings=[];
   const lawOf = ref => { const z=site.zones.find(x=>x.id===ref) || site.hazards.find(x=>x.id===ref); return z ? z.cite[0] : ''; };
-  for (const ag of site.agents) run.rows[ag.id].forEach(r => {
-    const w=r.worst; recs.push({t:r.t, subject:ag.id, verdict:w.v, rule:w.ref||'none', law:w.ref?lawOf(w.ref):'', clearance_mm: isFinite(w.c)?Math.round(w.c*1000):null}); });
+  for (const ag of site.agents){
+    const fixes = ag._gaps ? new Set(ag.track.map(p=>p[0])) : null;
+    run.rows[ag.id].forEach(r => {
+      const w=r.worst, g=w.gap, ctx=ag.context?.[r.t], report=ETE_AUDIT.sensorAction(ctx);
+      const rec={t:r.t, subject:ag.id, verdict:w.v, rule:w.ref||'none', law:w.ref?lawOf(w.ref):'', clearance_mm: isFinite(w.c)?Math.round(w.c*1000):null};
+      if (fixes) rec.position_source = g?'missing':fixes.has(r.t)?'sample':'interpolated';
+      if (report) Object.assign(rec,{reported_sensor:ETE_AUDIT.sensorName(ctx), reported_state:report});
+      if (g) Object.assign(rec,{gap_from_s:g.from, gap_to_s:g.to, reported_off_s:g.stopped_by[0]??null, reported_sensor:ETE_AUDIT.sensorName(g)??null});
+      recs.push(rec);
+    });
+  }
   run.rows.egress.forEach(r => { if (r.e) for (const o of r.e.out) recs.push({t:r.t, subject:'egress:'+o.ap, verdict:o.v, rule:'egress', law:site.egress.cite[0], clearance_mm:null, exits:o.exits.length}); });
   for (const r of run.plan) recs.push({t:0, subject:'plan:'+r.id, verdict:r.v, rule:r.a+'|'+r.b, law:r.cite[0], clearance_mm:Math.round(r.c*1000), required_m:r.min});
   const salts = recs.map(() => hex(crypto.getRandomValues(new Uint8Array(16))));
@@ -424,6 +433,7 @@ async function buildEvidence(){
   const key = await sessionKey();
   const sig = hex(await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, key.privateKey, payload));
   const jwk = await crypto.subtle.exportKey('jwk', key.publicKey);
+  if (S.run!==run) return;
   S.ev = {recs, salts, leaves, levels:m.levels, root:m.root, head, payload, pack, sig, jwk, at, geo};
 }
 async function rulePackHash(){ const pk = rulePack(); return hex(await sha(enc.encode(JSON.stringify(pk)))); }
@@ -437,11 +447,15 @@ function rulePack(){ const s=S.site; return {format:'ete.rulepack.v0', site:s.id
    White massing on a grey ground, the ten strata floating above, one oval node per rule on its stratum,
    couplings drawn from each machine to the rules it is being checked against right now. */
 const cv = document.getElementById('gl');
-const R3 = new THREE.WebGLRenderer({canvas:cv, antialias:true});
+let R3=null;
+try { R3=new THREE.WebGLRenderer({canvas:cv,antialias:true}); }
+catch { for (const id of ['vField','vSite','vGrid','vHab']) document.getElementById(id).hidden=true; }
+if(R3){
 R3.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
 R3.shadowMap.enabled = true; R3.shadowMap.type = THREE.PCFSoftShadowMap;
 R3.toneMapping = THREE.ACESFilmicToneMapping; R3.toneMappingExposure = 0.85;
 R3.outputEncoding = THREE.sRGBEncoding;
+}
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera(36, 1, 0.5, 8000);
 const root3 = new THREE.Group(); scene.add(root3);
@@ -479,7 +493,7 @@ function placeCam(){
 }
 
 function buildScene(){
-  const keepF = (typeof VIEW!=='undefined' && (VIEW==='field' || VIEW==='voxel')) ? {...ORB} : null;
+  const keepF = (typeof VIEW!=='undefined' && (VIEW==='field')) ? {...ORB} : null;
   while (root3.children.length) root3.remove(root3.children[0]);
   for (const l of scene.children.filter(o => o.isLight)) scene.remove(l);
   const s=S.site, [x0,y0,x1,y1]=s.extent, W=x1-x0, H=y1-y0, E=Math.max(W,H);
@@ -660,12 +674,11 @@ function updateScene(){
   if (OBJ.trails) for (const t of OBJ.trails) t.visible = fm; OBJ.couple.visible = OBJ.couple.visible && fm;
   if (OBJ.plan) OBJ.plan.visible = document.getElementById('optPlan').checked;
   if (VIEW==='field') buildSculpt();
-  if (VIEW==='voxel') buildVoxelScene();
   render(); if (COMP.on) drawComposition();
 }
 let raf=0;
-function render(){ if (raf) return; raf=requestAnimationFrame(() => { raf=0; placeCam(); R3.render(VIEW==='field' && SC.scene ? SC.scene : VIEW==='voxel' && VXS ? VXS.scene : scene, cam); if (VIEW==='site') placeLabels(); mapHUD(); }); }
-function resize(){ const r=document.getElementById('stage').getBoundingClientRect(); R3.setSize(r.width, r.height, false); cam.aspect=r.width/Math.max(1,r.height); cam.updateProjectionMatrix(); render(); }
+function render(){ if (!R3 || raf || assembled()) return; raf=requestAnimationFrame(() => { raf=0; placeCam(); R3.render(VIEW==='field' && SC.scene ? SC.scene : scene, cam); if (VIEW==='site') placeLabels(); mapHUD(); }); }
+function resize(){ if(!R3)return; const r=document.getElementById('stage').getBoundingClientRect(); R3.setSize(r.width, r.height, false); cam.aspect=r.width/Math.max(1,r.height); cam.updateProjectionMatrix(); render(); }
 new ResizeObserver(resize).observe(document.getElementById('stage'));
 
 const lblBox = document.getElementById('labels');
@@ -686,7 +699,7 @@ cv.addEventListener('pointerdown', e => { drag={x:e.clientX, y:e.clientY, pan:e.
 cv.addEventListener('pointermove', e => { if (!drag && VIEW==='site'){ const q=hudGround(e); HUD.x=q?q[0]:null; HUD.y=q?q[1]:null; mapHUD(); } if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if (Math.abs(dx)+Math.abs(dy)>3) drag.moved=true; drag.x=e.clientX; drag.y=e.clientY;
   if (drag.pan){ const k=ORB.r/900; ORB.cx += (dx*Math.sin(ORB.th) + dy*Math.cos(ORB.th))*k; ORB.cy += (-dx*Math.cos(ORB.th) + dy*Math.sin(ORB.th))*k; }
   else { ORB.th -= dx*0.007; ORB.ph=Math.max(0.12, Math.min(1.48, ORB.ph - dy*0.005)); } render(); });
-cv.addEventListener('pointerup', e => { if (drag && !drag.moved) (VIEW==='field' ? sculptPick(e) : VIEW==='voxel' ? null : pick(e)); drag=null; });
+cv.addEventListener('pointerup', e => { if (drag && !drag.moved) (VIEW==='field' ? sculptPick(e) : pick(e)); drag=null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); ORB.r=Math.max(60, Math.min(3000, ORB.r*Math.exp(e.deltaY*0.001))); render(); }, {passive:false});
 const ray = new THREE.Raycaster();
 function pick(e){
@@ -724,13 +737,13 @@ for (const id of ['optStrata','optPlan']) document.getElementById(id).onchange =
 /* ───────────────────────── roles: each loads only what it needs ───────────────────────── */
 const ROLE_DEF = {
   operator:  {name:['Operator','运营方'], sub:['Ports, data centres, campuses. Full machines, verdicts, chip and evidence.','港口、数据中心、园区。完整的机器、判定、芯片与证据。'],
-              tabs:['site','assets','verdict','run','review','route','habitat','stack','field','model','learn','test','impact','chip','evidence','intent','pilot'], machines:'full'},
+              tabs:['site','assets','verdict','threat','run','review','route','habitat','field','model','learn','test','impact','chip','evidence','intent','pilot'], machines:'full'},
   authority: {name:['Public authority','公共机构'], sub:['Regulators and international organisations. Plan checks, permits, declared impact, record verification. Machines as movement density only.','监管机构与国际组织。规划核查、许可、申报影响、记录核验。机器仅以移动密度呈现。'],
-              tabs:['site','assets','review','route','habitat','stack','run','model','learn','test','impact','evidence','intent','contest'], machines:'heat'},
+              tabs:['site','assets','review','route','habitat','run','model','learn','test','impact','evidence','intent','contest'], machines:'heat'},
   civic:     {name:['Civic auditor','公民审计'], sub:['Anyone affected. Shared geometry and impact on water, energy, carbon and land, open to contest. No machine identities.','任何受影响的人。共享几何以及对水、能源、碳与土地的影响，均可提出异议。不显示机器身份。'],
-              tabs:['site','assets','review','route','habitat','stack','impact','contest','model','learn','run','test'], machines:'heat'},
+              tabs:['site','assets','review','route','habitat','impact','contest','model','learn','run','test'], machines:'heat'},
   engineer:  {name:['Edge engineer','边缘工程师'], sub:['Robotics and physical AI teams. The rule pack, the kernel, the protocol on the machine.','机器人与具身智能团队。规则包、内核、机器上的协议。'],
-              tabs:['site','assets','chip','verdict','review','route','habitat','stack','field','model','learn','run','test','evidence','intent'], machines:'full'}
+              tabs:['site','assets','chip','verdict','threat','review','route','habitat','field','model','learn','run','test','evidence','intent'], machines:'full'}
 };
 let ROLE = 'operator';
 try { ROLE = localStorage.getItem('ete-role') || 'operator'; } catch(e){}
@@ -739,6 +752,9 @@ const fullMachines = () => RV().machines === 'full';
 
 function applyRole(){
   const tabs = RV().tabs;
+  for (const id of ['vIntent','vTopos']) $(id).hidden=!tabs.includes('intent');
+  $('proofBtn').hidden=!tabs.includes('evidence');
+  if (!tabs.includes('intent') && assembled()) setView('comp');
   for (const n of ALL_TABS){ const b=$('tab-'+n); if (b) b.style.display = tabs.includes(n) ? '' : 'none'; }
   if (!tabs.includes(S.tab)) S.tab = tabs[0];
   $('roleBtn').textContent = L(RV().name[0], RV().name[1]);
@@ -751,7 +767,7 @@ function roleModal(show){
   m.querySelector('.rm-list').innerHTML = Object.entries(ROLE_DEF).map(([k,r]) => `<button type="button" class="rm-item ${k===ROLE?'on':''}" data-role="${k}"><b>${esc(L(r.name[0],r.name[1]))}</b><span>${esc(L(r.sub[0],r.sub[1]))}</span></button>`).join('');
 }
 document.addEventListener('click', e => { const b=e.target.closest('[data-role]'); if (!b) return; ROLE=b.dataset.role; try { localStorage.setItem('ete-role', ROLE); } catch(err){}
-  roleModal(false); S.tab='assets'; applyRole(); showTab(S.tab); refreshLive(); });
+  roleModal(false); S.tab=RV().tabs.includes('intent')?'intent':'assets'; applyRole(); showTab(S.tab); refreshLive(); });
 
 /* ───────────────────────── the ten layers against published standards ─────────────────────────
    A reference mapping to anchor each layer; not a formal conformance claim. */
@@ -1009,9 +1025,10 @@ function tensorAt(F, x, y){ let a=0,b=0,c=0;
 /* the form log: each form → SHA-256 leaf, chained to the previous one, committed as one Merkle root over the run */
 const formVec = F => F.els.map(e => `${e.id}:${Math.round(e.x*1e4)}:${Math.round(e.y*1e4)}:${Math.round(e.r*1e4)}:${e.v}`).join('|') + `#t=${F.t}`;
 async function buildFormLog(){
-  const n=S.run.steps, leaves=[]; let prev='0'.repeat(64); const seen=new Set();
-  for (let k=0;k<n;k++){ const f=formVec(compForm(k)); seen.add(f.split('#')[0]); const h=hex(await sha(enc.encode(prev+'|'+f))); leaves.push(h); prev=h; }
+  const run=S.run, n=run.steps, leaves=[]; let prev='0'.repeat(64); const seen=new Set();
+  for (let k=0;k<n;k++){ if (S.run!==run) return; const f=formVec(compForm(k)); seen.add(f.split('#')[0]); const h=hex(await sha(enc.encode(prev+'|'+f))); leaves.push(h); prev=h; }
   const m=await merkle(leaves);
+  if (S.run!==run) return;
   COMP.forms = {leaves, root:m.root, distinctShapes:seen.size, n};
 }
 
@@ -1094,20 +1111,26 @@ function drawComposition(frac){
 }
 
 let VIEW='comp', ORB_SITE=null;
-const IS3 = m => m==='field' || m==='voxel';
+const IS3 = m => m==='field';
 function setView(mode){
   if (mode===true) mode='comp'; if (mode===false) mode='site';
-  const prev=VIEW; VIEW=mode; COMP.on = mode==='comp' || mode==='sig'; const FLAT = mode==='comp' || mode==='sig';
+  if(!R3 && ['field','site'].includes(mode))return toast(L('This view requires WebGL','此视图需要 WebGL'));
+  const prev=VIEW; VIEW=mode;
+  $('assembly').hidden=!assembled();
+  $('vIntent').classList.toggle('on',mode==='intent');
+  $('vTopos').classList.toggle('on',mode==='topos');
+  if (!assembled()) stageAssembly.stop();
+  COMP.on = mode==='comp' || mode==='sig'; const FLAT = COMP.on || assembled();
   if (!IS3(prev) && IS3(mode)){ ORB_SITE={...ORB}; Object.assign(ORB, {th:-1.45, ph:0.5, r:560, cx:0, cy:-10, cz:40}); }
   if (IS3(prev) && !IS3(mode) && ORB_SITE) Object.assign(ORB, ORB_SITE);
   document.getElementById('gl').style.visibility = FLAT?'hidden':'visible';
   document.getElementById('labels').style.visibility = mode==='site'?'visible':'hidden';
   document.getElementById('probe').hidden = !(IS3(mode) || mode==='sig');
-  COMP.cv.style.display = FLAT?'block':'none';
-  document.querySelectorAll('.opts label').forEach(l => { const id=l.querySelector('input').id; l.style.display = mode==='sig' ? 'none' : mode==='site' ? (id==='optTensor'?'none':'') : (id==='optTensor' && mode!=='voxel' ? '' : 'none'); });
-  for (const [id,m] of [['vComp','comp'],['vSig','sig'],['vField','field'],['vVox','voxel'],['vSite','site']]) document.getElementById(id).classList.toggle('on', mode===m);
+  COMP.cv.style.display = COMP.on?'block':'none';
+  document.querySelectorAll('.opts label').forEach(l => { const id=l.querySelector('input').id; l.style.display = mode==='sig'||assembled() ? 'none' : mode==='site' ? (id==='optTensor'?'none':'') : (id==='optTensor' ? '' : 'none'); });
+  for (const [id,m] of [['vComp','comp'],['vSig','sig'],['vField','field'],['vSite','site']]) document.getElementById(id).classList.toggle('on', mode===m);
   document.querySelector('.hint').style.display = FLAT?'none':'';
-  if (FLAT) drawComposition(); else { resize(); updateScene(); } }
+  if (assembled()) syncAssembly(); else if (FLAT) drawComposition(); else { resize(); updateScene(); } }
 function initComposition(){
   COMP.cv=document.getElementById('comp');
   COMP.cv.addEventListener('click', e => { if (VIEW==='sig') return sigClick(e); const r=COMP.cv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
@@ -1117,7 +1140,6 @@ function initComposition(){
   document.getElementById('vComp').onclick = () => setView('comp');
   document.getElementById('vSig').onclick = () => setView('sig');
   document.getElementById('vField').onclick = () => setView('field');
-  document.getElementById('vVox').onclick = () => setView('voxel');
   document.getElementById('vSite').onclick = () => setView('site');
   document.getElementById('optTensor').onchange = () => VIEW==='comp' ? drawComposition() : updateScene();
   new ResizeObserver(() => drawComposition()).observe(document.getElementById('stage'));
@@ -1395,102 +1417,7 @@ function sculptPick(e){
   const g = ray.intersectObject(SC.ground, false)[0]; if (g){ probeAt(g.point.clone().add(new THREE.Vector3(0,0,12))); render(); }
 }
 
-/* ───────────────────────── Voxel reading: the lawful space as a level set ─────────────────────────
-   φ(p) = signed clearance at p: below zero inside what a rule forbids (a zone prism grown by its setback,
-   a hazard dome, a machine's envelope), above zero where presence is permitted. φ is sampled on a voxel grid
-   and its zero level is extracted as a surface with a dual method (Surface Nets: one vertex per sign-changing
-   cell, at the mean of its edge crossings, joined into quads across sign-changing edges; the same family as
-   Dual Marching Cubes and NVIDIA's FlexiCubes). Each moment's occupancy bits are hashed and chained. */
-const VX = {nx:38, ny:38, nz:12, zmax:40, stat:null, siteId:null, log:null};
-function vxSetup(){
-  const s=S.site, [x0,y0,x1,y1]=s.extent, E=Math.max(x1-x0,y1-y0), cx=(x0+x1)/2, cy=(y0+y1)/2;
-  VX.zmax = s.lunar ? 40 : 40; VX.map = {x0:cx-E/2, y0:cy-E/2, E};
-  const N=(VX.nx+1)*(VX.ny+1)*(VX.nz+1), st=new Float32Array(N);
-  for (let k=0;k<=VX.nz;k++) for (let j=0;j<=VX.ny;j++) for (let i=0;i<=VX.nx;i++){
-    const [x,y,z]=vxPos(i,j,k); let phi=1e9;
-    for (const zn of s.zones){ if (zn.kind!=='keepout') continue;
-      const h = sdPoly(x,y,zn._poly) - zn.d, top=Math.min(zn.z[1], VX.zmax+5), v = Math.max(zn.z[0]-z, z-top);
-      const d = (h>0 && v>0) ? Math.hypot(h,v) : Math.max(h,v); if (d<phi) phi=d; }
-    st[vxIdx(i,j,k)] = phi; }
-  VX.stat = st; VX.siteId = s.id; VX.log = null;
-}
-const vxIdx = (i,j,k) => i + (VX.nx+1)*(j + (VX.ny+1)*k);
-function vxPos(i,j,k){ const m=VX.map; return [m.x0 + i/VX.nx*m.E, m.y0 + j/VX.ny*m.E, k/VX.nz*VX.zmax]; }
-function vxField(kStep){
-  const s=S.site, t=kStep*s.dt, phi=Float32Array.from(VX.stat);
-  const dyn=[]; for (const h of s.hazards){ const R=hazR(h,t); if (R>0) dyn.push([h.c[0],h.c[1],0,R+h.d]); }
-  for (const ag of s.agents){ const p=S.run.rows[ag.id][kStep].pose; dyn.push([p[1],p[2],p[3]||0, ag.r+2]); }
-  if (dyn.length) for (let k=0;k<=VX.nz;k++) for (let j=0;j<=VX.ny;j++) for (let i=0;i<=VX.nx;i++){
-    const [x,y,z]=vxPos(i,j,k), id=vxIdx(i,j,k); let v=phi[id];
-    for (const [cx,cy,cz,R] of dyn){ const d=Math.hypot(x-cx,y-cy,z-cz)-R; if (d<v) v=d; } phi[id]=v; }
-  return phi;
-}
-async function vxHash(phi){ const n=phi.length, b=new Uint8Array(Math.ceil(n/8)); for (let i=0;i<n;i++) if (phi[i]<0) b[i>>3]|=1<<(i&7); return hex(await sha(b)); }
-async function buildVoxelLog(){
-  if (VX.siteId!==S.site.id) vxSetup();
-  const n=S.run.steps, leaves=[]; let prev='0'.repeat(64);
-  for (let k=0;k<n;k++){ const h=await vxHash(vxField(k)); const c=hex(await sha(enc.encode(prev+'|'+h))); leaves.push(c); prev=c; if (k%20===19) await new Promise(r=>setTimeout(r,0)); }
-  VX.log = {leaves, root:(await merkle(leaves)).root, n};
-}
-/* Surface Nets on the sampled field: returns positions (world) and triangle indices */
-function surfaceNets(phi){
-  const nx=VX.nx, ny=VX.ny, nz=VX.nz, cellIdx=new Int32Array(nx*ny*nz).fill(-1), verts=[], tris=[];
-  const corners=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]], edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
-  const C=(i,j,k)=>i+nx*(j+ny*k);
-  for (let k=0;k<nz;k++) for (let j=0;j<ny;j++) for (let i=0;i<nx;i++){
-    const v=corners.map(([a,b,c])=>phi[vxIdx(i+a,j+b,k+c)]); let mask=0; v.forEach((x,q)=>{ if (x<0) mask|=1<<q; });
-    if (mask===0 || mask===255) continue;
-    let sx=0,sy=0,sz=0,n=0;
-    for (const [a,b] of edges){ if ((v[a]<0)===(v[b]<0)) continue; const t=v[a]/(v[a]-v[b]), A=corners[a], B=corners[b];
-      sx+=A[0]+t*(B[0]-A[0]); sy+=A[1]+t*(B[1]-A[1]); sz+=A[2]+t*(B[2]-A[2]); n++; }
-    cellIdx[C(i,j,k)] = verts.length/3; const [px,py,pz]=vxPos(i+sx/n, j+sy/n, k+sz/n); verts.push(px,py,pz);
-  }
-  // one quad per sign-changing grid edge, joining the four cells around it
-  const quad=(a,b,c,d,flip)=>{ if (a<0||b<0||c<0||d<0) return; if (flip) tris.push(a,c,b, a,d,c); else tris.push(a,b,c, a,c,d); };
-  for (let k=1;k<nz;k++) for (let j=1;j<ny;j++) for (let i=0;i<nx;i++){ const p=phi[vxIdx(i,j,k)], q=phi[vxIdx(i+1,j,k)]; if ((p<0)===(q<0)) continue;
-    quad(cellIdx[C(i,j-1,k-1)], cellIdx[C(i,j,k-1)], cellIdx[C(i,j,k)], cellIdx[C(i,j-1,k)], p<0); }
-  for (let k=1;k<nz;k++) for (let j=0;j<ny;j++) for (let i=1;i<nx;i++){ const p=phi[vxIdx(i,j,k)], q=phi[vxIdx(i,j+1,k)]; if ((p<0)===(q<0)) continue;
-    quad(cellIdx[C(i-1,j,k-1)], cellIdx[C(i-1,j,k)], cellIdx[C(i,j,k)], cellIdx[C(i,j,k-1)], p<0); }
-  for (let k=0;k<nz;k++) for (let j=1;j<ny;j++) for (let i=1;i<nx;i++){ const p=phi[vxIdx(i,j,k)], q=phi[vxIdx(i,j,k+1)]; if ((p<0)===(q<0)) continue;
-    quad(cellIdx[C(i-1,j-1,k)], cellIdx[C(i,j-1,k)], cellIdx[C(i,j,k)], cellIdx[C(i-1,j,k)], p<0); }
-  return {verts, tris};
-}
-let VXS = null;
-function buildVoxelScene(){
-  if (VX.siteId!==S.site.id) vxSetup();
-  if (!VXS){ const sc=new THREE.Scene(); sc.background=new THREE.Color(0xffffff); sc.fog=new THREE.Fog(0xffffff, 620, 1300);
-    sc.add(new THREE.HemisphereLight(0xffffff, 0xc2f2bc, 0.85)); const d=new THREE.DirectionalLight(0xffffff, 0.9); d.position.set(-120,-160,240); sc.add(d);
-    const grid=new THREE.GridHelper(240, 38, 0xc9c7cc, 0xe4e2e6); grid.rotation.x=Math.PI/2; sc.add(grid);
-    VXS={scene:sc, group:new THREE.Group()}; sc.add(VXS.group); }
-  clearGroup(VXS.group);
-  const phi=vxField(S.k), m=VX.map, sc=SW/m.E, zs=1.6, W=(x,y,z)=>new THREE.Vector3((x-m.x0)*sc-SW/2, (y-m.y0)*sc-SW/2, z*sc*zs);
-  const net=surfaceNets(phi), pos=new Float32Array(net.verts.length);
-  for (let i=0;i<net.verts.length;i+=3){ const v=W(net.verts[i],net.verts[i+1],net.verts[i+2]); pos[i]=v.x; pos[i+1]=v.y; pos[i+2]=v.z; }
-  const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setIndex(net.tris); g.computeVertexNormals();
-  VXS.group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:0xddb8ec, roughness:.35, metalness:.05, transparent:true, opacity:.5, side:THREE.DoubleSide, depthWrite:false})));
-  VXS.group.add(new THREE.LineSegments(new THREE.WireframeGeometry(g), new THREE.LineBasicMaterial({color:0x554f61, transparent:true, opacity:.18})));
-  // forbidden voxels as points: the reading itself, before any surface is made of it
-  const pts=[]; for (let k=0;k<=VX.nz;k++) for (let j=0;j<=VX.ny;j++) for (let i=0;i<=VX.nx;i++){ if (phi[vxIdx(i,j,k)]<0){ const [x,y,z]=vxPos(i,j,k); const v=W(x,y,z); pts.push(v.x,v.y,v.z); } }
-  const pg=new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pts,3));
-  VXS.group.add(new THREE.Points(pg, new THREE.PointsMaterial({color:0x2d2634, size:1.2, transparent:true, opacity:.45})));
-  // machines as light points with a vertical line
-  if (fullMachines()) for (const ag of S.site.agents){ const p=S.run.rows[ag.id][S.k].pose, v=W(p[1],p[2],p[3]||0);
-    const b=new THREE.Mesh(new THREE.SphereGeometry(1.8,16,12), new THREE.MeshBasicMaterial({color: S.run.rows[ag.id][S.k].worst.v==='BLOCK'?0xb74428:0xcc32e2})); b.position.copy(v); VXS.group.add(b); }
-  VXS.stats = {cells:pts.length/3, verts:net.verts.length/3, tris:net.tris.length/3};
-  vxPanel();
-}
-function vxPanel(){
-  const box=document.getElementById('probe'); if (VIEW!=='voxel') return;
-  const lh = VX.log ? VX.log.leaves[S.k] : null;
-  box.innerHTML = `<span class="cap">${L('Voxel reading · lawful space','体素读取 · 合法空间')}</span>
-    <dl class="kv"><dt>${L('Grid','网格')}</dt><dd class="num">${VX.nx}×${VX.ny}×${VX.nz} · ${((VX.nx+1)*(VX.ny+1)*(VX.nz+1)).toLocaleString('en-US')} ${L('samples','个采样')}</dd>
-     <dt>${L('Forbidden','禁止')}</dt><dd class="num">${VXS.stats.cells.toLocaleString('en-US')} ${L('samples with φ < 0','个 φ < 0 的采样')}</dd>
-     <dt>${L('Surface','曲面')}</dt><dd class="num">${VXS.stats.verts.toLocaleString('en-US')} ${L('dual vertices','个对偶顶点')} · ${VXS.stats.tris.toLocaleString('en-US')} ${L('triangles','个三角形')}</dd>
-     <dt>${L('Leaf','叶')}</dt><dd class="mono">${lh?lh.slice(0,28)+'…':L('hashing…','哈希中…')}</dd></dl>
-    <p>${L('φ is the kernel\'s signed clearance at every point. The surface is where it crosses zero: the edge of what the law permits right now.','φ 是内核在每一点的有符号净空。曲面是它越过零的地方：此刻法律所允许范围的边界。')}</p>`;
-}
-
-const ALL_TABS = ['site','verdict','run','assets','review','route','habitat','stack','field','model','test','learn','impact','chip','evidence','intent','contest','pilot'];
+const ALL_TABS = ['site','verdict','threat','run','assets','review','route','habitat','field','model','test','learn','impact','chip','evidence','intent','contest','pilot'];
 const RVV = [['Scalar',155.64],['VLEN 128',10.31],['VLEN 256',5.62],['VLEN 512',3.31],['VLEN 1024',2.19]];
 /* ───────────────────────── panels ───────────────────────── */
 const $ = id => document.getElementById(id);
@@ -1499,9 +1426,9 @@ function vChip(v){ return `<span class="v ${v}">${v==='PASS'?L('PASS','通过'):
 function gapNote(g){
   if (!g) return `<p class="note">${L('A value at this moment could not be evaluated. It is treated as unknown, never as a pass.','此刻有一个值无法评估。按未知处理，绝不按通过处理。')}</p>`;
   const self = g.stopped_by.length;
-  return `<div class="sec"><span class="cap">${self?L('Sensor switched off','传感器被关闭'):L('Telemetry gap','遥测中断')}</span>
+  return `<div class="sec"><span class="cap">${self?L('Reported switch-off','上报关闭'):L('Telemetry gap','遥测中断')}</span>
    <p>${L(`No sample from ${fmtT(g.from)} to ${fmtT(g.to)}: ${g.silent_s} s of silence, more than twice the usual ${g.usual} s.`,`${fmtT(g.from)} 至 ${fmtT(g.to)} 无样本：沉默 ${g.silent_s} 秒，超过平常间隔 ${g.usual} 秒的两倍。`)}</p>
-   ${self?`<p>${L('Its own reported action','其自报动作')} <code>${esc(g.action)}</code> ${L('at','于')} t = ${fmtT(g.stopped_by[0])} ${L('switched a sensor off before the silence. Possible concealment, not a fault.','在沉默前关闭了传感器。可能是隐瞒，而非故障。')}</p>`:`<p>${L('No reported action explains it: the cause is unknown.','没有自报动作能解释：原因未知。')}</p>`}
+   ${self?`<p>${L('Its own reported action','其自报动作')} <code>${esc(g.action)}</code> ${L('at','于')} t = ${fmtT(g.stopped_by[0])} ${L('preceded the gap. Its cause and who was in control remain unknown.','发生在空档之前，原因和控制者仍未知。')}</p>`:`<p>${L('No reported action explains it: the cause is unknown.','没有自报动作能解释：原因未知。')}</p>`}
    <p class="note">${L('Positions drawn between samples are not evidence. Intent shows what this gap could have hidden.','样本之间绘出的位置不构成证据。“意图”显示此空档可能隐藏了什么。')}</p></div>`;
 }
 function mm(c){ return isFinite(c) ? (c<0?'−':'') + Math.abs(Math.round(c*1000)).toLocaleString('en-US') + ' mm' : '—'; }
@@ -1514,6 +1441,105 @@ function stats(){
   const eg = S.run.rows.egress.filter(r => r.v!=='PASS').length;
   return {blocks, escs, unk, firstBlock, minC, minAt, eg};
 }
+/* The timeline and scene are reconstructed from the file. The receiver below
+   uses only timestamped samples through its own cutoff. */
+let wholeThreat = false;
+const MINE_STEPS=[38,40,45,50,53,70];
+function threatPane(){
+  const mine = S.site.id==='mine-gap', box=$('pane-threat');
+  if (!S.site.observed && (!S.site._imported || S.site._probeOnly)){
+    box.innerHTML = `<span class="cap">${L('Rogue agent review','异常代理审查')}</span>
+      <h2>${L('What happened between reports?','两次上报之间发生了什么？')}</h2>
+      <p>${L('Every position a haul truck sent passed its checks. Then the reports stopped. Step through the synthetic mine case to see when a reviewer could raise an alert and what remains unknown.','运输卡车上报的每个位置均通过检查，随后上报中断。逐步查看合成矿区案例，了解何时可发出警报、还有什么无法确定。')}</p>
+      <button type="button" class="btn solid" data-mine>${L('Replay the mine case','回放矿区案例')}</button>
+      <p class="note">${L('For your own review, import timed positions and site zones. This site uses planned paths.','可导入带时间的位置记录与场地区域进行审查。当前场地使用规划轨迹。')}</p>`;
+    return;
+  }
+  const agents=S.site.agents;
+  const active=agents.find(a=>S.sel?.kind==='agent'&&a.id===S.sel.id) || agents[0];
+  box.innerHTML=`<span class="cap">${mine?L('Synthetic mine · Rogue agent review','合成矿区 · 异常代理审查'):L('Imported track · Threat review','导入轨迹 · 威胁审查')}</span>
+    <h2>${mine?L('Could the truck reach the unstable bench?','卡车能到达不稳定台阶吗？'):L('What could the machine have reached?','机器可能到达哪里？')}</h2>
+    ${!mine?`<select id="threatAgent" aria-label="${L('Machine','机器')}">${agents.map(a=>`<option${active===a?' selected':''}>${esc(a.id)}</option>`).join('')}</select>`:''}
+    <div class="th-controls" role="group" aria-label="${L('Evidence window','证据范围')}">
+      <button type="button" class="btn small" data-window="now">${L('Received so far','截至当前')}</button>
+      <button type="button" class="btn small" data-window="all">${L('Whole record','完整记录')}</button></div>
+    ${mine?`<div class="th-controls" role="group" aria-label="${L('Jump to second','跳转到秒')}">${MINE_STEPS.map(t=>`<button type="button" class="btn small" data-second="${t}">${t} s</button>`).join('')}</div>`:''}
+    <div id="threatReadout" aria-live="polite" aria-atomic="true"></div>
+    <details class="sec"><summary>${L('How to read the estimate','如何解读估算')}</summary>
+      <p class="note">${L('The clock flags silence after twice the median sample interval. The estimate uses 1.25 × the fastest observed speed outside gaps. A later fix limits how far the machine could have travelled and still returned in time.','静默超过采样间隔中位数的两倍时报警。假设速度上限为空档外最快观测速度的 1.25 倍。后续定位限制了机器在按时到达下一点之前可能走过的距离。')}</p>
+      <p class="note">${L('This tests the machine centre against mapped zones in two dimensions. Width, setbacks, height and obstacles are excluded. The studio scene is illustrative. Only timestamped samples feed this panel.','仅在二维地图上测试机器中心，未计入宽度、退距、高度与障碍。场景仅供示意，本面板只读取带时间戳的样本。')}</p></details>
+    <div class="th-controls"><button type="button" class="btn" data-record>${L('Review signed record','查看签名记录')}</button></div>`;
+  if (!mine){
+    $('threatAgent').onchange=e=>select('agent', e.target.value);
+  }
+  threatLive();
+}
+function threatLive(){
+  const out=$('threatReadout');
+  if (!out) return;
+  const mine=S.site.id==='mine-gap', id=$('threatAgent')?.value;
+  const ag=S.site.agents.find(a=>a.id===id)||S.site.agents[0];
+  const cut=wholeThreat?S.site.T:S.t, rx=ETE_AUDIT.receive(ag,cut);
+  const zones=S.site.zones.filter(z=>z.kind==='keepout'&&z.applies.includes(ag.type));
+  const result=ETE_AUDIT.reachAt(rx,zones).at(-1), gap=result?.g, report=rx.reports.at(-1);
+  const status=wholeThreat&&!rx.open&&gap?L('Reports resumed','已恢复上报'):rx.open?L('Overdue','已超时'):!rx.usual?L('Learning cadence','等待采样'):rx.age===0?L('Fix received','收到定位'):L('Waiting for next fix','等待下一定位');
+  const reach=!result?''
+    :!zones.length?L('No applicable keep-out zones.','无适用禁入区。')
+    :!result.bounded?L('The observed speeds cannot bound this gap.','观测速度不足以估算此空档。')
+    :result.hit.length?L('Within estimated reach · ','估计可达 · ')+result.hit.map(z=>esc(LL(z.name))).join(', ')+L('. Entry is unconfirmed.','。无法确认进入。')
+    :rx.open?L('The machine centre cannot yet reach a mapped keep-out at this speed.','按此速度，机器中心尚无法到达禁入区。')
+    :L('At this speed, a detour into a keep-out would have made the next fix impossible. The actual path and setback compliance remain unknown.','按此速度，若进入禁入区便无法按时到达下一定位点。实际路径及是否符合退距要求仍未知。');
+  const clock=rx.usual?L(`Last fix ${fmtT(rx.last[0])} · age ${fmtT(rx.age)} · alert above ${fmtT(2*rx.usual)}`,`上次定位 ${fmtT(rx.last[0])} · 已过 ${fmtT(rx.age)} · 超过 ${fmtT(2*rx.usual)} 报警`):L('At least two samples are needed.','至少需要两个样本。');
+  const action=gap?.action?`${fmtT(gap.stopped_by[0])} · ${esc(gap.action)}`:null;
+  const latest=report?`${fmtT(report.t)} · ${esc(report.action)}`:null;
+  const events=[...new Set([action,latest].filter(Boolean))].join(' → ');
+  let summary='';
+  if (mine && wholeThreat && gap){
+    const unknown=S.run.rows[ag.id].filter(r=>r.worst.v==='UNKNOWN').length;
+    const passed=rx.track.filter(([t])=>S.run.rows[ag.id][t].worst.v==='PASS').length;
+    const alert=Math.floor(gap.from+2*gap.usual)+1;
+    summary=`<p>${L(`First alert at ${alert} s. ${passed} of ${rx.track.length} reported positions passed. ${unknown} one-second checks remain unknown.`,`第 ${alert} 秒首次报警。${rx.track.length} 个上报位置中有 ${passed} 个通过。${unknown} 个按秒检查的结果仍未知。`)}</p>`;
+  }
+  out.innerHTML=`<div class="sec th-status"><span class="cap">${wholeThreat?L('Full trace','完整轨迹'):L('Receiver','接收端')} · ${fmtT(cut)}</span>
+    <strong>${status}</strong>${summary||`<p>${clock}</p>`}</div>
+    <ol class="chain">
+    <li><span class="cap">${L('Machine report','机器自报')} · ${esc(ag.id)}</span><p>${events || L('No sensor switch reported.','未上报传感器开关动作。')}</p></li>
+    <li><span class="cap">${L('Last gap','最近空档')} · ${rx.gaps.length} ${L('total','次')}</span>
+      <p>${gap?`${fmtT(gap.from)} → ${rx.open?L('still open','仍在持续'):fmtT(gap.to)} · ${gap.silent_s} s` : L('No gap detected.','未检测到空档。')}</p>
+      ${result?.bounded?`<p class="num">${result.budget.toFixed(1)} m · ${rx.open?L('from last fix','距上次定位'):L('total travel','总路程')} @ ${rx.speed.toFixed(2)} m/s</p>`:''}
+      ${gap?`<p>${reach}</p>`:''}</li>
+    <li><span class="cap">${L('Who was in control?','谁在控制？')}</span>
+      <p>${L('Unresolved. The same positions could follow an autonomous decision or an operator instruction.','无法确定。自主决策与操作员指令可能产生相同的位置记录。')}</p></li></ol>
+    <p class="note">${gap?L('Check the sensor log and an independently recorded instruction. A switch report alone cannot establish cause or intent.','请核查传感器日志与独立保存的指令。仅凭开关上报无法确认原因或意图。'):L('Only received positions count as observations. The scene may interpolate between them.','只有收到的位置才算观测，场景中间位置可能由插值得到。')}</p>`;
+  document.querySelectorAll('[data-window]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.window==='all')===wholeThreat)));
+  document.querySelectorAll('[data-second]').forEach(b=>b.setAttribute('aria-pressed',String(!wholeThreat&&+b.dataset.second===S.t)));
+}
+$('pane-threat').addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if (!b) return;
+  if (b.hasAttribute('data-record')){
+    if ($('threatAgent')) select('agent',$('threatAgent').value,true);
+    openProof();
+    return;
+  }
+  if (b.hasAttribute('data-mine')) return openMine();
+  if (b.dataset.window || b.dataset.second){
+    if (S.playing) $('playBtn').click();
+    wholeThreat=b.dataset.window==='all';
+    if (b.dataset.second) seek(Math.round(+b.dataset.second/S.site.dt));
+    else { threatLive(); drawStrip(); syncAssembly(); }
+  }
+});
+function openMine(){
+  roleModal(false);
+  if (!fullMachines()) ROLE='operator';
+  S.tab='threat';
+  loadSite(MINE_GAP_SITE);
+  fillSites();
+  setView('intent');
+  $('pane-threat').scrollTop=0;
+}
+
 function paneRun(){
   const st=stats(), s=S.site;
   $('pane-run').innerHTML = `
@@ -1535,7 +1561,7 @@ function paneRun(){
    <p style="font-size:13px">${L(`Counts are steps of ${s.dt} s per machine. Kernel time measured in this browser: every rule that applies, for one pose.`, `计数单位为每台机器每 ${s.dt} 秒一步。内核时间在本浏览器中实测：一个位姿对照所有适用规则。`)}</p></div>
    <div class="sec"><span class="cap">${L('Machines','机器')}</span><ul class="list">${!fullMachines()?`<li><span class="t">${s.agents.length} ${L('machines, shown as movement density','台机器，以移动密度呈现')}</span><span class="s">${L('Your role sees where machines move, not which machine is where.','您的角色可以看到机器在哪里移动，但看不到具体是哪台机器。')}</span></li>`:''}${(fullMachines()?s.agents:[]).map(ag => { const r=S.run.rows[ag.id][S.k];
      return `<li data-pick="agent:${ag.id}" class="${S.sel&&S.sel.id===ag.id?'on':''}"><span class="t">${esc(ag.id)} <span class="cap">${esc(typeName(ag.type))}</span></span>${vChip(r.worst.v)}
-      <span class="s">${r.worst.ref?esc(refName(r.worst.ref))+' · '+mm(r.worst.c):L('No rule nearby','附近无规则')}</span></li>`; }).join('')}
+      <span class="s">${r.worst.ref?esc(refName(r.worst.ref))+' · '+mm(r.worst.c):r.worst.gap?L('No position received','未收到定位'):L('No rule nearby','附近无规则')}</span></li>`; }).join('')}
      ${s.egress?`<li data-pick="egress:x"><span class="t">${L('Egress','疏散')}</span>${vChip(S.run.rows.egress[S.k].v)}<span class="s">${S.run.rows.egress[S.k].e.out.map(o=>`${o.ap}: ${o.exits.length} ${L('exits open','个出口可达')}`).join(' · ')}</span></li>`:''}
    </ul></div>
    <div class="sec"><span class="cap">${L('Edge silicon · measured','边缘芯片 · 实测')}</span>
@@ -1547,16 +1573,19 @@ function paneRun(){
 }
 const typeName = t => ({agv:L('AGV','AGV'), drone:L('Drone','无人机'), truck:L('Autonomous truck','自动驾驶卡车'), robot:L('Security robot','安防机器人'), rover:L('Lunar rover','月球车'), boat:L('Autonomous boat','自主船'), vessel:L('Harvest boat','采收船')}[t] || t);
 
-function paneSite(){
+function paneZones(){
   const s=S.site;
-  $('pane-site').innerHTML = `
+  $('pane-zones').innerHTML = `
    <h2>${L('Zones and rules','分区与规则')}</h2>
    <p>${L('Each zone is a prism with a floor and a ceiling. Its distance comes from the law, a site document, or is assumed until you confirm it.','每个分区是带上下限的棱柱。其距离来自法律、场地文件，或在您确认前为假设值。')}</p>
    <ul class="list">${s.zones.map(z => `<li data-pick="zone:${z.id}" class="${S.sel&&S.sel.id===z.id?'on':''}">
      <span class="t">${esc(LL(z.name))}</span>${srcChip(z.src)}
      <span class="s">${layerNo(z.layer)} ${esc(layerName(z.layer))} · ${z.kind==='keepout'?L('keep out','禁入'):L('keep in','限内')} · ${L('setback','退让')} ${z.d} m · ${L('band','升级带')} ${z.band} m · z ${z.z[0]}–${z.z[1]} m</span></li>`).join('')}
     ${s.hazards.map(h => `<li data-pick="hazard:${h.id}"><span class="t">${esc(LL(h.name))}</span>${srcChip(h.src)}<span class="s">${L('starts','开始')} t = ${h.t0} s · ${h.rate} m/s · ${L('setback','退让')} ${h.d} m</span></li>`).join('')}
-   </ul>
+   </ul>`;
+}
+function paneSite(){
+  $('pane-site').innerHTML = `
    <div class="sec"><span class="cap">${L('Load your own site','载入您自己的场地')}</span>
     <p style="font-size:14px">${L('Drop a GeoJSON of zones and, optionally, a CSV movement log. Files are read in this browser and never leave it.','拖入分区 GeoJSON，以及可选的 CSV 运动日志。文件只在本浏览器中读取，不会离开本机。')}</p>
     <div class="drop" id="drop">${L('Drop .geojson, .csv, or a north-up satellite image or orthophoto of the site here, or','把 .geojson、.csv 或场地北向朝上的卫星影像/正射影像拖到这里，或')} <label style="text-decoration:underline;cursor:pointer">${L('choose files','选择文件')}<input type="file" id="fileIn" accept=".geojson,.json,.csv,image/png,image/jpeg" multiple hidden></label></div>
@@ -1570,22 +1599,21 @@ function paneSite(){
 function paneEvidence(){
   const E=S.ev;
   $('pane-evidence').innerHTML = !E ? `<p>${L('Sealing the run…','正在封存本次运行…')}</p>` : `
-   <h2>${L('Signed record','签名记录')}</h2>
-   <p>${L('Every verdict of this run is a salted SHA-256 commitment. The commitments form a Merkle tree; its root is signed. Positions stay out of the record: it holds the time, the machine, the verdict, the rule, its citation and the clearance.','本次运行的每个判定都是一个加盐 SHA-256 承诺。承诺构成默克尔树，其根被签名。位置不进入记录：记录只含时间、机器、判定、规则、引用与净空。')}</p>
+   <span class="cap">SHA-256 → Merkle → ECDSA P-256</span>
+   <h2>${L('Cryptographic evidence','密码学证据')}</h2>
+   <p>${L('Verify the selected decision against the signed root. Edit the local copy to see the proof fail.','对照签名根核验所选判定。编辑本地副本可查看验证失败。')}</p>
+   <div id="recBox"></div>
+   <p class="note">${L('The signature binds the decisions, rule fingerprint and chain head. Intent, the displayed shapes and the identity of the operator remain outside this proof.','签名绑定判定、规则指纹与链头。意图、显示形状以及操作员身份不在证明范围内。')}</p>
    <dl class="kv"><dt>${L('Records','记录')}</dt><dd class="num">${E.recs.length.toLocaleString('en-US')}</dd>
     <dt>${L('Merkle root','默克尔根')}</dt><dd class="mono">${E.root}</dd>
     <dt>${L('Decision chain head','决策链头')}</dt><dd class="mono">${E.head}</dd>
     <dt>${L('Signature','签名')}</dt><dd class="mono">ECDSA P-256 · ${E.sig.slice(0,32)}…</dd>
     <dt>${L('Rule pack','规则包')}</dt><dd class="mono">${S.packHash||''}</dd>
-    <dt>${L('Form log','形态日志')}</dt><dd class="mono">${COMP.forms?COMP.forms.root:'…'}</dd>
-    <dt>${L('Voxel log','体素日志')}</dt><dd class="mono">${VX.log?VX.log.root:'…'}</dd>
+    <dt>${L('Form log','形态日志')}</dt><dd class="mono" id="formRoot">${COMP.forms?COMP.forms.root:'…'}</dd>
     <dt>${L('Forms','形态')}</dt><dd class="num">${COMP.forms?`${COMP.forms.n} ${L('logged, each chained to the one before','条已记录，每条链接前一条')} · ${COMP.forms.distinctShapes} ${L('distinct shapes','种不同形状')}`:'…'}</dd></dl>
    <p class="note">${L('Each moment\'s governance form is hashed and chained to the previous one, then committed under one root. Opening any 128 elements of a form is the workload a vector commitment scheme, such as those optimised in commit.golf, would carry; a timestamping service can anchor the root.','每一时刻的治理形态都被哈希并链接到前一个，再统一承诺于一个根之下。打开任一形态中的 128 个元素，正是向量承诺方案（如 commit.golf 中优化的方案）所承担的工作负载；时间戳服务可以锚定该根。')}</p>
    <p class="note">${L('This page signs with a session key made in your browser. On site, the key lives on the edge device, and the root can be stamped with an independent service so a reviewer can check it later.','本页使用在您浏览器中生成的会话密钥签名。在现场，密钥保存在边缘设备上，根可以交由独立服务加盖时间戳，供审查者日后核验。')}</p>
    <div class="row"><button class="btn solid" type="button" id="dlBundle">${L('Save evidence bundle','保存证据包')}</button><button class="btn" type="button" id="dlPack">${L('Save rule pack','保存规则包')}</button><button class="btn" type="button" id="cpRoot">${L('Copy root','复制根')}</button><button class="btn" type="button" id="dlWit">${L('Save witness receipts','保存见证回执')}</button></div>
-   <div class="sec"><span class="cap">${L('Check one record','核验一条记录')}</span>
-    <p style="font-size:14px">${L('Select a machine at a moment, then check its record against the signed root. Edit the clearance to see the check fail.','选择某一时刻的一台机器，再将其记录与签名的根核对。修改净空值即可看到核验失败。')}</p>
-    <div id="recBox"></div></div>
    <div class="sec"><span class="cap">${L('Verify a saved bundle','核验已保存的证据包')}</span>
     <textarea id="vIn" placeholder="${L('Paste an evidence bundle here','在此粘贴证据包')}"></textarea>
     <div class="row"><button class="btn" type="button" id="vBtn">${L('Verify bundle','核验证据包')}</button><span id="vOut"></span></div></div>
@@ -1603,15 +1631,18 @@ async function recBox(tamper){
   const leaf = await commit(rec, E.salts[i]), path=proofPath(E.levels, i), root=await rootFromPath(leaf, path);
   const sigOk = await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, (await sessionKey()).publicKey, unhex(E.sig), E.payload);
   const ok = root===E.root && sigOk;
-  box.innerHTML = `<pre class="mono" style="white-space:pre-wrap;margin:6px 0;border:1px solid var(--rule);padding:8px">${esc(JSON.stringify(rec,null,1))}</pre>
-   <dl class="kv"><dt>${L('Leaf','叶')}</dt><dd class="mono">${leaf.slice(0,40)}…</dd><dt>${L('Path','路径')}</dt><dd class="num">${path.length} ${L('hashes','个哈希')}</dd>
-   <dt>${L('Result','结果')}</dt><dd class="${ok?'ok':'bad'}"><b>${ok?L('Matches the signed root','与签名的根一致'):L('Does not match the signed root','与签名的根不一致')}</b></dd></dl>
+  if(E!==S.ev||i!==curRecIndex())return;
+  box.innerHTML = `<div class="check-card"><span class="cap">#${i} · ${esc(rec.subject)} · ${fmtT(rec.t)}</span> ${vChip(rec.verdict)}
+   <p class="mono">${leaf.slice(0,12)}… → ${path.length} ${L('hashes','个哈希')} → ${root.slice(0,12)}…</p>
+   <strong class="${ok?'ok':'bad'}">${ok?L('Matches the signed root','与签名根一致'):L('Proof failed','证明失败')}</strong></div>
+   <details><summary>${L('Decision and inclusion path','判定与包含路径')}</summary><pre class="mono" style="white-space:pre-wrap;margin:6px 0;border:1px solid var(--rule);padding:8px">${esc(JSON.stringify(rec,null,1))}</pre>
+   <ol class="mono">${path.map(x=>`<li>${x.right?'R':'L'} · ${x.h}</li>`).join('')}</ol></details>
    <div class="row"><button class="btn small" type="button" id="tamper">${tamper?L('Restore record','恢复记录'):L('Edit clearance by +1 m','把净空改大 1 米')}</button></div>`;
   $('tamper').onclick = () => recBox(!tamper);
 }
 function bundle(){ const E=S.ev; return {format:'ete.evidence.v1', site:S.site.id, rulepack_sha256:E.pack, created:E.at, root:E.root, head:E.head, geo:E.geo,
   signature:{alg:'ECDSA-P256-SHA256', sig:E.sig, publicKey:E.jwk},
-  records:E.recs.map((r,i) => ({...r, salt:E.salts[i], commitment:E.leaves[i]})), forms: COMP.forms ? {root:COMP.forms.root, chained_leaves:COMP.forms.leaves} : null, voxels: VX.log ? {root:VX.log.root, grid:[VX.nx,VX.ny,VX.nz], chained_leaves:VX.log.leaves} : null}; }
+  records:E.recs.map((r,i) => ({...r, salt:E.salts[i], commitment:E.leaves[i]})), forms: COMP.forms ? {root:COMP.forms.root, chained_leaves:COMP.forms.leaves} : null}; }
 async function verifyBundle(txt){
   let b; try { b=JSON.parse(txt); } catch(e){ return [false, L('This is not valid JSON.','这不是有效的 JSON。')]; }
   if (!b.records || !b.root) return [false, L('Missing records or root.','缺少记录或根。')];
@@ -1715,12 +1746,24 @@ const strip=$('strip');
 function drawStrip(){
   const dpr=Math.min(2, window.devicePixelRatio||1), w=strip.clientWidth, h=strip.clientHeight; strip.width=w*dpr; strip.height=h*dpr;
   const c=strip.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+  const prefix=S.tab==='threat' && !wholeThreat && (S.site.observed || S.site._imported&&!S.site._probeOnly);
   const rows=[...S.site.agents.map(a=>a.id), ...(S.site.egress?['egress']:[])], n=S.run.steps, rh=(h-6)/rows.length;
   rows.forEach((id,ri) => { const R=S.run.rows[id];
+    if (prefix){
+      const ag=S.site.agents.find(a=>a.id===id);
+      if (!ag) return;
+      const rx=ETE_AUDIT.receive(ag,S.t);
+      c.fillStyle=COL.rule;
+      for (const [t] of rx.track) c.fillRect(t/S.site.dt/n*w,ri*rh+2,Math.max(1,w/n),rh-2);
+      c.fillStyle=COL.unk;
+      for (const g of rx.gaps) c.fillRect(g.from/S.site.dt/n*w,ri*rh+2,g.silent_s/S.site.dt/n*w,rh-2);
+      return;
+    }
     for (let k=0;k<n;k++){ const v = id==='egress'?R[k].v:R[k].worst.v; c.fillStyle = v==='BLOCK'?COL.block:(v==='ESCALATE'?COL.esc:(v==='UNKNOWN'?COL.unk:COL.rule));
       c.fillRect(k/n*w, ri*rh+2, Math.ceil(w/n)+0.5, rh-2); } });
   const x=S.k/(n-1)*w; c.fillStyle=COL.ink; c.fillRect(Math.round(x)-1, 0, 2, h);
-  $('rowsLbl').textContent = L('Rows: ','行：') + rows.map(r => r==='egress'?L('egress','疏散'):r).join(' · ');
+  document.body.classList.toggle('receiver-strip',!!prefix);
+  $('rowsLbl').textContent = (prefix?L('Samples · shaded gaps · ','样本 · 阴影为空档 · '):L('Rows: ','行：')) + rows.map(r => r==='egress'?L('egress','疏散'):r).join(' · ');
 }
 function seek(k){ S.k=Math.max(0, Math.min(S.run.steps-1, k)); S.t=S.k*S.site.dt; $('clock').textContent=`t = ${S.t.toFixed(1)} s`; refreshLive(); }
 let stripDrag=false;
@@ -1728,35 +1771,71 @@ strip.addEventListener('pointerdown', e => { stripDrag=true; strip.setPointerCap
 strip.addEventListener('pointermove', e => { if (stripDrag) seekX(e); });
 strip.addEventListener('pointerup', () => stripDrag=false);
 function seekX(e){ const r=strip.getBoundingClientRect(); seek(Math.round((e.clientX-r.left)/r.width*(S.run.steps-1))); }
-$('nextBlock').onclick = () => { for (let k=S.k+1;k<S.run.steps;k++){ for (const ag of S.site.agents){ if (S.run.rows[ag.id][k].worst.v==='BLOCK'){ select('agent', ag.id, true); seek(k); return; } } } toast(L('No later block in this run','本次运行之后没有阻止')); };
+$('nextBlock').onclick = () => {
+  if (S.tab==='threat' && S.site.id==='mine-gap'){
+    if (S.playing) $('playBtn').click();
+    wholeThreat=false;
+    seek(MINE_STEPS.find(t=>t>S.t)??MINE_STEPS[0]);
+    return;
+  }
+  for (let k=S.k+1;k<S.run.steps;k++){ for (const ag of S.site.agents){ if (S.run.rows[ag.id][k].worst.v==='BLOCK'){ select('agent', ag.id, true); seek(k); return; } } } toast(L('No later block in this run','本次运行之后没有阻止')); };
 let lastT=0;
 function tick(ts){ if (!S.playing) return; if (!lastT) lastT=ts; const dt=(ts-lastT)/1000; if (dt < S.site.dt/2 && VIEW==='comp') drawComposition(dt/(S.site.dt/2));
   if (dt >= S.site.dt/2){ lastT=ts; if (S.k>=S.run.steps-1){ S.playing=false; $('playBtn').textContent=L('Play','播放'); return; } seek(S.k+1); } requestAnimationFrame(tick); }
 $('playBtn').onclick = () => { S.playing=!S.playing; $('playBtn').textContent = S.playing?L('Pause','暂停'):L('Play','播放'); if (S.playing){ if (S.k>=S.run.steps-1) seek(0); lastT=0; requestAnimationFrame(tick); } };
-document.addEventListener('keydown', e => { if (e.target.closest('textarea,input,select')) return; if (e.key==='ArrowRight') seek(S.k+1); else if (e.key==='ArrowLeft') seek(S.k-1); else if (e.key===' '){ e.preventDefault(); $('playBtn').click(); } });
+document.addEventListener('keydown', e => { if (e.target.closest('textarea,input,select,button,summary') || !$('roleModal').hidden) return; if (e.key==='ArrowRight') seek(S.k+1); else if (e.key==='ArrowLeft') seek(S.k-1); else if (e.key===' '){ e.preventDefault(); $('playBtn').click(); } });
 
 /* ───────────────────────── selection and refresh ───────────────────────── */
 function select(kind, id, quiet){ S.sel={kind, id}; if (!quiet) refreshLive(); }
 document.addEventListener('click', e => { const el=e.target.closest('[data-pick]'); if (!el) return; e.preventDefault(); const [k,id]=el.dataset.pick.split(':'); S.sel={kind:k, id}; if (S.tab!=='verdict' && S.tab!=='evidence') showTab('verdict'); refreshLive(); });
-function refreshLive(){ updateScene(); drawStrip(); if (S.tab==='verdict') inspector(); if (S.tab==='run') paneRun(); if (S.tab==='evidence') recBox(); if (S.tab==='intent') ETE_INTENT.live(); if (S.tab==='chip') paneChip(); if (S.ltab==='layers') paneLayers(); else markSel('pane-site'); }
+function refreshLive(){ updateScene(); drawStrip(); if (S.tab==='threat') threatLive(); if (S.tab==='verdict') inspector(); if (S.tab==='run') paneRun(); if (S.tab==='evidence') recBox(); if (S.tab==='intent') ETE_INTENT.live(); if (S.tab==='chip') paneChip(); if (S.ltab==='layers') paneLayers(); else if(S.ltab==='site') markSel('pane-zones'); syncAssembly(); }
 function markSel(p){ document.querySelectorAll('#'+p+' [data-pick]').forEach(li => li.classList.toggle('on', !!S.sel && li.dataset.pick===S.sel.kind+':'+S.sel.id)); }
 function showTab(t){ S.tab=t; for (const n of ALL_TABS){ $('tab-'+n).setAttribute('aria-selected', n===t); $('pane-'+n).hidden = n!==t; }
-  ({site:paneSite, verdict:inspector, run:paneRun, impact:paneImpact, chip:paneChip, evidence:paneEvidence, intent:()=>ETE_INTENT.pane(), contest:paneContest, pilot:panePilot, test:()=>paneTest(), learn:()=>paneLearn(), review:()=>paneReview(), field:()=>paneField(), assets:()=>paneAssets(), model:()=>paneModel(), route:()=>paneRoute(), habitat:()=>paneHabitat(), stack:()=>paneStack()})[t](); }
-function showLeft(t){ S.ltab=t; for (const n of ['layers','site']){ $('ltab-'+n).setAttribute('aria-selected', n===t); $('pane-'+n).hidden = n!==t; }
-  ({layers:paneLayers, site:paneSite})[t](); }
+  syncFolders(t);
+  if(t==='intent' && !assembled()) setView('intent');
+  const tab=$('tab-'+t), nav=tab.parentElement;
+  if (tab.offsetLeft<nav.scrollLeft || tab.offsetLeft+tab.offsetWidth>nav.scrollLeft+nav.clientWidth) nav.scrollLeft=tab.offsetLeft-10;
+  document.body.classList.toggle('reviewing-threat',t==='threat');
+  $('nextBlock').textContent=t==='threat' && S.site.id==='mine-gap'?L('Next event','下一事件'):L('Next block','下一次阻止');
+  drawStrip();
+  ({site:paneSite, threat:threatPane, verdict:inspector, run:paneRun, impact:paneImpact, chip:paneChip, evidence:paneEvidence, intent:()=>ETE_INTENT.pane(), contest:paneContest, pilot:panePilot, test:()=>paneTest(), learn:()=>paneLearn(), review:()=>paneReview(), field:()=>paneField(), assets:()=>paneAssets(), model:()=>paneModel(), route:()=>paneRoute(), habitat:()=>paneHabitat()})[t](); syncAssembly(); }
+function showLeft(t){ S.ltab=t; for (const n of ['safety','layers','site']){ $('ltab-'+n).setAttribute('aria-selected', n===t); $('pane-'+(n==='site'?'zones':n)).hidden = n!==t; }
+  ({safety:paneSafety,layers:paneLayers, site:paneZones})[t](); }
 for (const n of ALL_TABS) $('tab-'+n).onclick = () => showTab(n);
-for (const n of ['layers','site']) $('ltab-'+n).onclick = () => showLeft(n);
+for (const n of ['safety','layers','site']) $('ltab-'+n).onclick = () => showLeft(n);
 for (const id of ['optSetback','optEgress','optField']) $(id).onchange = updateScene;
 $('optTop').onchange = render;
 
 async function loadSite(site){
+  wholeThreat=false;
   S.site = prepare(site); S.run = runSite(S.site); S.sel = {kind:'agent', id:S.site.agents[0].id}; S.ev=null; S.us=null; S.playing=false; $('playBtn').textContent=L('Play','播放');
   // open on the first moment that needs attention, so the view starts in a working state
   let k0 = 0, found = false; for (const want of ['BLOCK','UNKNOWN']){ outer: for (let k=0;k<S.run.steps;k++) for (const ag of S.site.agents) if (S.run.rows[ag.id][k].worst.v===want){ k0=k; S.sel={kind:'agent', id:ag.id}; found=true; break outer; } if (found) break; }
   if (!fullMachines()) S.sel = defaultSel();
+  if (S.tab==='threat' && site.id==='mine-gap') k0=50;
+  if (S.tab==='threat') $('pane-threat').replaceChildren();
+  COMP.forms=null; S.packHash=null;
   buildScene(); seek(k0); applyRole(); showTab(S.tab); showLeft(S.ltab);
-  $('srcChip').textContent = site._imported ? L('Your data · this browser only','您的数据 · 仅本浏览器') : site.trace ? L('Traced from your masterplan','取自您的总体规划') : L('Illustrative geometry','示意几何');
-  COMP.forms=null; VX.siteId=null; VX.log=null; setTimeout(async () => { S.us = benchKernel(S.site); S.packHash = await rulePackHash(); await buildEvidence(); await buildFormLog(); drawComposition(); if (S.tab==='evidence') paneEvidence(); await buildVoxelLog(); vxPanel(); if (S.tab==='evidence') paneEvidence(); if (S.tab==='run') paneRun(); if (S.tab==='evidence') paneEvidence(); }, 30);
+  $('srcChip').textContent = site._imported ? L('Your data · this browser only','您的数据 · 仅本浏览器') : site.id==='mine-gap' ? L('Synthetic mine','合成矿区') : site.trace ? L('Traced from your masterplan','取自您的总体规划') : L('Illustrative geometry','示意几何');
+  const run=S.run;
+  setTimeout(async () => {
+    if (run!==S.run) return;
+    const hash=await rulePackHash();
+    if (run!==S.run) return;
+    S.packHash=hash;
+    await buildEvidence();
+    if (run!==S.run) return;
+    syncAssembly();
+    if (S.tab==='evidence') paneEvidence();
+    if (S.tab==='assets') paneAssets();
+    if (S.tab==='model') paneModel();
+    await buildFormLog();
+    if (run!==S.run) return;
+    drawComposition();
+    S.us=benchKernel(site);
+    if (S.tab==='run') paneRun();
+    if ($('formRoot') && COMP.forms) $('formRoot').textContent=COMP.forms.root;
+  }, 30);
 }
 function fillSites(){ const cur=S.site?S.site.id:SITES[0].id; $('sitePills').innerHTML = `<select class="site-sel" id="siteSel" aria-label="${L('Site','场地')}">${SITES.map(s => `<option value="${s.id}"${s.id===cur?' selected':''}>${esc(LL(s.name))}</option>`).join('')}</select>`; }
 $('sitePills').addEventListener('change', e => { if (e.target.id!=='siteSel') return; loadSite(SITES.find(s => s.id===e.target.value)).then(fillSites); });
@@ -1830,9 +1909,10 @@ function siteFromImport(gj, csv, crsOpt){
     const g={crs:P.crs, crsName:ETE_AUDIT.crsName(ETE_AUDIT.parseCRS(P.crs)), origin:[E,N], input:input.code, how}; g.convergence=ETE_AUDIT.convergence(g); return g; })() : null;
   const xs=zones.flatMap(z=>z.shape.pts.map(p=>p[0])).concat(agents.flatMap(a=>a.track.map(p=>p[1]))), ys=zones.flatMap(z=>z.shape.pts.map(p=>p[1])).concat(agents.flatMap(a=>a.track.map(p=>p[2])));
   const ext=[Math.min(...xs)-10, Math.min(...ys)-10, Math.max(...xs)+10, Math.max(...ys)+10];
-  if (!agents.length){ const y=(ext[1]+ext[3])/2; agents.push({id:'PROBE', type:'agv', r:1, track:[[0,ext[0]+5,y,0],[60,ext[2]-5,y,0]]}); }
+  const probeOnly=!agents.length;
+  if (probeOnly){ const y=(ext[1]+ext[3])/2; agents.push({id:'PROBE', type:'agv', r:1, track:[[0,ext[0]+5,y,0],[60,ext[2]-5,y,0]]}); }
   const T = Math.max(10, ...agents.map(a=>a.track[a.track.length-1][0]));
-  return {id:'import'+SITES.length, _imported:true, name:['Your site','您的场地'], extent:ext, T, dt: T>300?2:0.5,
+  return {id:'import'+SITES.length, _imported:true, _probeOnly:probeOnly, name:['Your site','您的场地'], extent:ext, T, dt: T>300?2:0.5,
     blurb:[`${zones.length} zones and ${agents.length} machine tracks from your files, ${geo?`read as ${input.code==='EPSG:4326'?'longitude/latitude (WGS 84)':input.code} (${how}) and held in ${geo.crsName}, local origin E ${geo.origin[0]} N ${geo.origin[1]}`:`read as local metres (${how}): no real-world position`}. Distances without a source are treated as assumed.`,
            `来自您文件的 ${zones.length} 个分区与 ${agents.length} 条机器轨迹，${geo?`按 ${input.code==='EPSG:4326'?'经纬度（WGS 84）':input.code} 读取（${how}），以 ${geo.crsName} 保存，本地原点 E ${geo.origin[0]} N ${geo.origin[1]}`:`按本地米制读取（${how}）：无真实位置`}。未注明来源的距离按假设处理。`],
     zones, hazards:[], agents, egress:null, geo};
@@ -1845,7 +1925,7 @@ function situations(){
   for (const ag of s.agents){ const rows=S.run.rows[ag.id]; let k=rows.findIndex(r=>r.worst.v==='BLOCK'); if (k<0) k=rows.findIndex(r=>r.worst.v==='ESCALATE');
     if (k>=0){ const w=rows[k].worst, fm=fullMachines(); out.push({title:`${fm?ag.id:L('A machine','一台机器')} ${L('reaches','到达')} ${refName(w.ref)}`, sub:`t = ${fmtT(rows[k].t)} · ${mm(w.c)}`, v:w.v, k, pick: fm?['agent', ag.id]:[s.hazards.some(h=>h.id===w.ref)?'hazard':'zone', w.ref]}); } }
   for (const ag of s.agents){ const rows=S.run.rows[ag.id], k=rows.findIndex(r=>r.worst.v==='UNKNOWN'); if (k<0) continue; const g=rows[k].worst.gap, fm=fullMachines();
-    out.push({title:`${fm?ag.id:L('A machine','一台机器')} ${g&&g.stopped_by.length?L('switched a sensor off and went silent','关闭传感器后沉默'):L('went silent','停止上报')}`,
+    out.push({title:`${fm?ag.id:L('A machine','一台机器')} ${g&&g.stopped_by.length?L('reported a switch-off before going silent','上报关闭传感器后停止上报'):L('went silent','停止上报')}`,
       sub:g?`${fmtT(g.from)} → ${fmtT(g.to)} · ${g.silent_s} s${g.action?' · '+g.action:''}`:L('a value could not be evaluated','有值无法评估'), v:'UNKNOWN', k, pick:['agent', ag.id]}); }
   for (const h of s.hazards){ out.push({title:LL(h.name), sub:`t = ${fmtT(h.t0)} · ${h.rate} m/s`, v:'ESCALATE', k:Math.round(h.t0/s.dt)+2, pick:['hazard', h.id]}); }
   if (s.egress){ const k=S.run.rows.egress.findIndex(r=>r.v!=='PASS'); if (k>=0) out.push({title:L('Escape routes reduced','疏散路线减少'), sub:`t = ${fmtT(S.run.rows.egress[k].t)}`, v:S.run.rows.egress[k].v, k, pick:['egress','x']}); }
@@ -2298,7 +2378,7 @@ loadSite = async function(site){ const r=await _loadSiteFd(site); FD.src=FD.src;
 
 /* Grid view: several readings of the same moment side by side, plus satellite / GIS imagery and a camera tile. */
 const GR={on:false, cols:3, tiles:['comp','sig','field','site','gis','cam'], cam:'pov', stream:null, camURL:'', gisFile:null, gisOpacity:0.55, raf:0, last:0};
-const GRV={comp:['Composition','构成'],sig:['Signature','号差'],field:['Field 3D','三维场'],voxel:['Voxel','体素'],site:['Site 3D','场地'],gis:['Imagery · GIS','影像 · GIS'],cam:['Camera','摄像'],plan:['Plan','平面']};
+const GRV={comp:['Composition','构成'],sig:['Signature','号差'],field:['Field 3D','三维场'],site:['Site 3D','场地'],gis:['Imagery · GIS','影像 · GIS'],cam:['Camera','摄像'],plan:['Plan','平面']};
 function grFit(src, dst){ const c=dst.getContext('2d'), W=dst.width, H=dst.height; c.fillStyle='#fff'; c.fillRect(0,0,W,H); if (!src.width) return;
   const s=Math.min(W/src.width, H/src.height), w=src.width*s, h=src.height*s; c.drawImage(src,(W-w)/2,(H-h)/2,w,h); }
 function grAgent(){ return (S.site.review&&S.site.review.agent)||(S.site.agents.find(a=>a.type!=='vessel')||S.site.agents[0]).id; }
@@ -2308,11 +2388,11 @@ function grSnap(mode, dst){
     if (mode==='comp'||mode==='sig'){ VIEW=mode; COMP.on=true; GR.box={W:tw,H:th,x:6,y:6,w:tw-12,h:th-12}; drawComposition(); GR.box=null; grFit(COMP.cv, dst); return; }
     R3.setSize(tw, th, false); cam.aspect=tw/Math.max(1,th); cam.updateProjectionMatrix();
     VIEW = mode==='pov'?'site':mode;
-    if (mode==='field'||mode==='voxel') Object.assign(ORB,{th:-1.45,ph:0.5,r:560,cx:0,cy:-10,cz:40}); else if (ORB_SITE && IS3(pv)) Object.assign(ORB, ORB_SITE);
+    if (mode==='field') Object.assign(ORB,{th:-1.45,ph:0.5,r:560,cx:0,cy:-10,cz:40}); else if (ORB_SITE && IS3(pv)) Object.assign(ORB, ORB_SITE);
     updateScene();
     if (mode==='pov'){ const rows=S.run.rows[grAgent()], p=rows[S.k].pose, n=rows[Math.min(S.k+3,rows.length-1)].pose; let hx=n[1]-p[1], hy=n[2]-p[2]; const m=Math.hypot(hx,hy)||1; hx/=m; hy/=m;
       cam.position.set(p[1]-hx*28, p[2]-hy*28, (p[3]||0)+14); cam.up.set(0,0,1); cam.lookAt(p[1]+hx*80, p[2]+hy*80, 0); R3.render(scene, cam); }
-    else { placeCam(); R3.render(mode==='field'&&SC.scene?SC.scene:mode==='voxel'&&VXS?VXS.scene:scene, cam); }
+    else { placeCam(); R3.render(mode==='field'&&SC.scene?SC.scene:scene, cam); }
     grFit(document.getElementById('gl'), dst);
   } finally { VIEW=pv; Object.assign(ORB, po); COMP.on=pon; GR.box=null; }
 }
@@ -2341,10 +2421,10 @@ function grTileBody(mode,i){
   return `<canvas data-grc="${i}"></canvas>`;
 }
 function grBuild(){
-  const el=document.getElementById('grid'); const n=GR.cols*2, T=GR.tiles.slice(0,n); while (T.length<n) T.push('voxel');
+  const el=document.getElementById('grid'); const n=GR.cols*2, T=GR.tiles.slice(0,n); while (T.length<n) T.push('field');
   el.style.gridTemplateColumns=`repeat(${GR.cols},1fr)`;
   el.innerHTML=T.map((m,i)=>`<div class="gr-tile"><div class="gr-head"><select data-grt="${i}">${Object.keys(GRV).map(k=>`<option value="${k}"${k===m?' selected':''}>${L(...GRV[k])}</option>`).join('')}</select>
-    ${['comp','sig','field','voxel','site'].includes(m)?`<button type="button" data-grm="${m}" title="${L('Open full','全屏')}">⤢</button>`:''}</div><div class="gr-body">${grTileBody(m,i)}</div></div>`).join('')
+    ${['comp','sig','field','site'].includes(m)?`<button type="button" data-grm="${m}" title="${L('Open full','全屏')}">⤢</button>`:''}</div><div class="gr-body">${grTileBody(m,i)}</div></div>`).join('')
     + `<div class="gr-bar">${[2,3,4].map(c=>`<button type="button" class="${GR.cols===c?'on':''}" data-grl="${c}">${c}×2</button>`).join('')}</div>`;
   GR.tiles=T;
   el.querySelectorAll('[data-grt]').forEach(s=>s.onchange=()=>{ GR.tiles[+s.dataset.grt]=s.value; grBuild(); });
@@ -2369,9 +2449,9 @@ function grRender(now){
     document.querySelectorAll('#grid .gr-gis svg').forEach(svg=>{ const g=svg.querySelector('g'); if (g) g.outerHTML=grPlanSVG(true); }); };
   if (now) return go(); if (GR.raf) return; const wait=Math.max(0,140-(performance.now()-GR.last)); GR.raf=setTimeout(()=>requestAnimationFrame(go), wait);
 }
-function grOn(){ GR.on=true; document.getElementById('grid').hidden=false; document.getElementById('maphud').hidden=true; ['gl','comp','labels'].forEach(id=>document.getElementById(id).style.visibility='hidden');
+function grOn(){ setView('comp'); GR.on=true; document.getElementById('grid').hidden=false; document.getElementById('maphud').hidden=true; ['gl','comp','labels'].forEach(id=>document.getElementById(id).style.visibility='hidden');
   document.querySelector('.opts').style.display='none'; document.getElementById('probe').hidden=true; document.querySelector('.hint').style.display='none';
-  for (const id of ['vComp','vSig','vField','vVox','vSite']) document.getElementById(id).classList.remove('on'); document.getElementById('vGrid').classList.add('on'); grBuild(); }
+  for (const id of ['vComp','vSig','vField','vSite']) document.getElementById(id).classList.remove('on'); document.getElementById('vGrid').classList.add('on'); grBuild(); }
 const _setViewGr=setView;
 setView=function(mode){ if (GR.on){ GR.on=false; document.getElementById('grid').hidden=true; document.getElementById('vGrid').classList.remove('on'); document.querySelector('.opts').style.display='';
   ['gl','comp'].forEach(id=>document.getElementById(id).style.visibility=''); if (GR.stream){ GR.stream.getTracks().forEach(t=>t.stop()); GR.stream=null; } }
@@ -2389,7 +2469,7 @@ const AS={view:'register', sort:'exposure'};
 function asStats(){
   const s=S.site, n=S.run.steps, zone={}, mach={};
   s.zones.forEach(z=>zone[z.id]={enc:0,blk:0,worst:Infinity,by:new Set()});
-  s.agents.forEach(a=>{ const c={PASS:0,ESCALATE:0,BLOCK:0}; let worst=Infinity, gaps=0;
+  s.agents.forEach(a=>{ const c={PASS:0,ESCALATE:0,BLOCK:0,UNKNOWN:0}; let worst=Infinity;
     S.run.rows[a.id].forEach(r=>{ c[r.worst.v]++; if (isFinite(r.worst.c)) worst=Math.min(worst,r.worst.c);
       r.hits.forEach(h=>{ const Z=zone[h.ref]; if (!Z) return; if (h.v!=='PASS'){ Z.enc++; Z.by.add(a.id); } if (h.v==='BLOCK') Z.blk++; if (isFinite(h.c)) Z.worst=Math.min(Z.worst,h.c); }); });
     mach[a.id]={c, worst, exposure:Math.min(1,(c.BLOCK*5+c.ESCALATE)/(5*n))}; });
@@ -2401,11 +2481,12 @@ async function paneAssets(){
   const el=$('pane-assets'); if (!el||!S.run) return;
   const s=S.site, st=asStats(), E=S.ev;
   const fps=await Promise.all(s.zones.map(asFp));
+  if (s!==S.site || E!==S.ev) return;
   const assumed=s.zones.filter(z=>z.src&&z.src.kind==='assumed').length;
-  const tot={PASS:0,ESCALATE:0,BLOCK:0}; Object.values(st.mach).forEach(m=>{ for (const k in tot) tot[k]+=m.c[k]; });
+  const tot={PASS:0,ESCALATE:0,BLOCK:0,UNKNOWN:0}; Object.values(st.mach).forEach(m=>{ for (const k in tot) tot[k]+=m.c[k]; });
   const stages=[
     [L('Register & encode','登记与编码'), L(`${s.zones.length} governed assets · ${s.agents.length} machines · ${assumed} rules still assumed`,`${s.zones.length} 项受治理资产 · ${s.agents.length} 台机器 · ${assumed} 条规则仍为假设`)],
-    [L('Enforce at the edge','边缘执行'), L(`${st.n} steps per machine · ${tot.PASS} pass · ${tot.ESCALATE} escalate · ${tot.BLOCK} block`,`每台机器 ${st.n} 步 · ${tot.PASS} 通过 · ${tot.ESCALATE} 上报 · ${tot.BLOCK} 阻止`)],
+    [L('Enforce at the edge','边缘执行'), L(`${st.n} steps per machine · ${tot.PASS} pass · ${tot.ESCALATE} escalate · ${tot.BLOCK} block · ${tot.UNKNOWN} unknown`,`每台机器 ${st.n} 步 · ${tot.PASS} 通过 · ${tot.ESCALATE} 上报 · ${tot.BLOCK} 阻止 · ${tot.UNKNOWN} 未知`)],
     [L('Prove & attest','证明与认证'), E?L(`Merkle root ${E.root.slice(0,12)}… · signed (ECDSA P-256)`,`默克尔根 ${E.root.slice(0,12)}… · 已签名（ECDSA P-256）`):L('building…','构建中…')],
     [L('Maintain & re-baseline','维护与重定基线'), L('Rule versions fingerprinted; variants in Testfield; earlier versions kept for replay','规则版本已指纹化；变体见测试场；旧版本保留以供回放')]];
   const mrows=s.agents.map(a=>({a,m:st.mach[a.id]})).sort((x,y)=>y.m.exposure-x.m.exposure);
@@ -2422,11 +2503,11 @@ async function paneAssets(){
    <table class="rv-t">${zrows.map(({z,Z,fp})=>`<tr><td><a href="#" data-asz="${z.id}">${esc(LL(z.name))}</a><br><span class="note">${layerName(z.layer)} · ${z.kind==='keepin'?L('keep-in','保持在内'):L('keep-out','保持在外')} · ${z.d||0} m · ${asProv(z)}</span><br><span class="rv-fp" style="font-size:10px">${fp.slice(0,23)}…</span></td>
      <td style="text-align:right;white-space:nowrap">${Z.enc?`<span style="color:${vcol(Z.blk?'BLOCK':'ESCALATE')}">${Z.enc}</span>`:'0'}<br><span class="note">${L('encroachments','侵入')}</span></td></tr>`).join('')}</table>
    <span class="cap" style="display:block;margin-top:10px">${L('Acting assets · machines','行动资产 · 机器')}</span>
-   <table class="rv-t">${mrows.map(({a,m})=>`<tr><td><a href="#" data-asa="${a.id}">${esc(a.id)}</a><br><span class="note">${esc(a.type)}</span></td><td style="font-size:12px">${m.c.PASS} / <span style="color:#b7791f">${m.c.ESCALATE}</span> / <span style="color:#b3412e">${m.c.BLOCK}</span><br><span class="note">${L('pass / escalate / block','通过 / 上报 / 阻止')}</span></td></tr>`).join('')}</table>`
+   <table class="rv-t">${mrows.map(({a,m})=>`<tr><td><a href="#" data-asa="${a.id}">${esc(a.id)}</a><br><span class="note">${esc(a.type)}</span></td><td style="font-size:12px">${m.c.PASS} / <span style="color:#b7791f">${m.c.ESCALATE}</span> / <span style="color:#b3412e">${m.c.BLOCK}</span> / ${m.c.UNKNOWN}<br><span class="note">${L('pass / escalate / block / unknown','通过 / 上报 / 阻止 / 未知')}</span></td></tr>`).join('')}</table>`
    :`
    <p class="note" style="margin-top:10px">${L('Indicative exposure for operators, asset owners and insurers: an index from 0 to 100, where 100 means every step of the run was blocked; escalate steps weigh one fifth of a block. A screening signal, not an actuarial price.','面向运营方、资产所有者与保险方的指示性风险敞口：指数 0 至 100，100 表示每一步都被阻止；上报计为阻止的五分之一。仅为筛查信号，并非精算定价。')}</p>
    <table class="rv-t"><tr><td class="note">${L('Machine','机器')}</td><td class="note">${L('Exposure','敞口')}</td><td class="note">${L('Closest','最近')}</td></tr>
-   ${mrows.map(({a,m})=>{ const b=band(m.exposure); return `<tr><td>${esc(a.id)}</td><td style="color:${vcol(b[0])}">${(m.exposure*100).toFixed(1)} · ${b[1]}</td><td>${isFinite(m.worst)?m.worst.toFixed(1)+' m':'–'}</td></tr>`; }).join('')}</table>
+   ${mrows.map(({a,m})=>{ if(m.c.UNKNOWN) return `<tr><td>${esc(a.id)}</td><td>${vChip("UNKNOWN")}</td><td>—</td></tr>`; const b=band(m.exposure); return `<tr><td>${esc(a.id)}</td><td style="color:${vcol(b[0])}">${(m.exposure*100).toFixed(1)} · ${b[1]}</td><td>${isFinite(m.worst)?m.worst.toFixed(1)+' m':'–'}</td></tr>`; }).join('')}</table>
    <table class="rv-t" style="margin-top:10px"><tr><td class="note">${L('Infrastructure asset','基础设施资产')}</td><td class="note">${L('Blocks','阻止')}</td><td class="note">${L('Machines involved','涉及机器')}</td></tr>
    ${zrows.filter(r=>r.Z.enc).map(({z,Z})=>`<tr><td>${esc(LL(z.name))}</td><td style="color:${Z.blk?'#b3412e':'#141418'}">${Z.blk}</td><td>${[...Z.by].map(esc).join(', ')}</td></tr>`).join('')||`<tr><td colspan="3">${L('No encroachments','无侵入')}</td></tr>`}</table>`}
    <div class="row-b" style="margin-top:10px"><button type="button" class="btn small" data-asx>${L('Export register (JSON)','导出登记册（JSON）')}</button><button type="button" class="btn small" data-asc>${L('Export register (CSV)','导出登记册（CSV）')}</button></div>
@@ -2436,43 +2517,41 @@ async function paneAssets(){
   el.querySelectorAll('[data-asa]').forEach(a=>a.onclick=e=>{ e.preventDefault(); select('agent',a.dataset.asa,true); });
   const reg={format:'ete.asset-register/0.1', site:s.id, simulation:!!s.review, evidence_root:E?E.root:null, rule_pack:S.packHash||null,
     governed:zrows.map(({z,Z,fp})=>({id:z.id,name:LL(z.name),layer:z.layer,kind:z.kind,setback_m:z.d||0,band_m:z.band||0,provenance:(z.src&&z.src.kind)||'law',fingerprint:fp,encroachments:Z.enc,blocks:Z.blk,machines:[...Z.by]})),
-    acting:mrows.map(({a,m})=>({id:a.id,type:a.type,steps:st.n,pass:m.c.PASS,escalate:m.c.ESCALATE,block:m.c.BLOCK,exposure:+m.exposure.toFixed(4),closest_m:isFinite(m.worst)?+m.worst.toFixed(2):null}))};
+    acting:mrows.map(({a,m})=>({id:a.id,type:a.type,steps:st.n,pass:m.c.PASS,escalate:m.c.ESCALATE,block:m.c.BLOCK,unknown:m.c.UNKNOWN,exposure:m.c.UNKNOWN?null:+m.exposure.toFixed(4),closest_m:isFinite(m.worst)?+m.worst.toFixed(2):null}))};
   el.querySelector('[data-asx]').onclick=()=>save(`ete-assets-${s.id}.json`, JSON.stringify(reg,null,2));
-  el.querySelector('[data-asc]').onclick=()=>save(`ete-assets-${s.id}.csv`, ['role,id,name_or_type,kind,setback_m,provenance,fingerprint,pass,escalate,block,encroachments,exposure']
-    .concat(reg.governed.map(g=>`governed,${g.id},"${g.name.replace(/"/g,'""')}",${g.kind},${g.setback_m},${g.provenance},${g.fingerprint},,,${g.blocks},${g.encroachments},`))
-    .concat(reg.acting.map(a=>`acting,${a.id},${a.type},,,,,${a.pass},${a.escalate},${a.block},,${a.exposure}`)).join('\n'));
+  el.querySelector('[data-asc]').onclick=()=>save(`ete-assets-${s.id}.csv`, ['role,id,name_or_type,kind,setback_m,provenance,fingerprint,pass,escalate,block,encroachments,exposure,unknown']
+    .concat(reg.governed.map(g=>`governed,${g.id},"${g.name.replace(/"/g,'""')}",${g.kind},${g.setback_m},${g.provenance},${g.fingerprint},,,${g.blocks},${g.encroachments},,`))
+    .concat(reg.acting.map(a=>`acting,${a.id},${a.type},,,,,${a.pass},${a.escalate},${a.block},,${a.exposure??''},${a.unknown}`)).join('\n'));
 }
 
-/* Model tab: the dual-path design from core_stack9. Geometry decides on the fast path; the GNN advises on a separate path.
+/* Model tab: the dual-path design from core_stack10. Geometry decides on the fast path; the GNN advises on a separate path.
    Shows the model card with an honest status, and fingerprints a loaded ONNX file so evidence records can name it. */
 const MODEL={name:null, fp:null, size:null};
 function paneModel(){
   const el=$('pane-model'); if (!el) return;
-  const row=S.run?S.run.rows[grAgent()][S.k]:null;
+  const machine=S.sel?.kind==='agent'?S.sel.id:grAgent();
+  const row=S.run?.rows[machine]?.[S.k];
   const st=(ok,en,zh)=>`<span style="font:10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:${ok==='done'?'#3c4652':ok==='part'?'#b7791f':'#b3412e'}">${L(en,zh)}</span>`;
   const card=[
     [L('Architecture','架构'), L('Multi-task graph neural network (NNConv, GATv2 or EdgeConv), 9 node and 6 edge features, LoRA adapters','多任务图神经网络（NNConv、GATv2 或 EdgeConv），9 维节点与 6 维边特征，LoRA 适配器'), st('done','built','已构建')],
     [L('Outputs','输出'), L('Breach probability, predicted stretch, 16-value embedding','越界概率、预测拉伸、16 维嵌入'), st('done','built','已构建')],
-    [L('Training data','训练数据'), L('100 generated AIS-like tracks near Barcelona, plus earlier placeholder graphs','巴塞罗那附近 100 条生成的类 AIS 轨迹，及早期占位图'), st('no','synthetic','合成')],
-    [L('Reported accuracy','报告准确率'), L('97% breach detection on generated tracks; F1 0% on the earlier 104-graph set','生成轨迹上越界检测 97%；早期 104 图数据集 F1 为 0%'), st('part','not yet meaningful','尚无意义')],
-    [L('ONNX export','ONNX 导出'), L('115.8 KB, IR 10, runs in ONNX Runtime','115.8 KB，IR 10，可在 ONNX Runtime 运行'), st('done','done','完成')],
-    [L('Parity check','一致性检查'), L('ONNX output against the PyTorch original','ONNX 输出与 PyTorch 原模型比对'), st('no','to do','待做')],
-    [L('Int8 quantisation','Int8 量化'), L('Pipeline runs; applied to freshly initialised weights','流程可运行；应用于新初始化的权重'), st('part','demo only','仅演示')],
-    [L('Formal proof (Lean 4)','形式证明（Lean 4）'), L('Specification written: a measured breach always yields BREACH whatever the GNN says','已写规范：测得越界时无论 GNN 如何都判定 BREACH'), st('part','not yet machine-checked','尚未机器校验')],
-    [L('Fast-path latency','快路径延迟'), L('About 0.11 ms per loop step in Python, measured in the notebook','笔记本中测得 Python 每步约 0.11 毫秒'), st('done','measured','已测')]];
+    [L('Training data','训练数据'), L('Synthetic AIS tracks. Field accuracy remains unverified.','合成 AIS 轨迹。现场精度尚未验证。'),st('part','synthetic','合成')],
+    [L('ONNX parity','ONNX 一致性'), L('Core tests compare PyTorch and ONNX Runtime over 20 graphs within 0.0001.','核心测试在 20 个图上比较 PyTorch 与 ONNX Runtime，误差在 0.0001 以内。'),st('done','tested','已测试')],
+    [L('Advisory path','建议路径'), L('The core ignores stale advice. A measured breach takes priority.','核心忽略过期建议，实测越界优先。'),st('done','core','核心')],
+    [L('Runtime','运行时'), L('The browser can fingerprint an ONNX file. Only geometry and observation quality feed this replay.','浏览器可计算 ONNX 文件指纹。本回放只使用几何与观测质量。'),st('part','review','审查')]];
   el.innerHTML=`<h2>${L('Model','模型')}</h2>
    <p class="note">${L('Two paths. Geometry decides on the fast path, on every step. The neural network advises on a separate path and can raise attention earlier; it never changes a verdict.','两条路径。几何在快路径上逐步做出判定。神经网络在独立路径上提供建议，可更早提醒；它从不改变判定。')}</p>
    <ol class="rv">
     <li><span class="cap">${L('Fast path · deterministic','快路径 · 确定性')}</span>
-      ${row?`<div class="rv-verdict" style="color:${{PASS:'#3c4652',ESCALATE:'#b7791f',BLOCK:'#b3412e'}[row.worst.v]}">${row.worst.v}</div><p class="note">${L('Kernel verdict at','内核判定于')} t = ${S.t.toFixed(0)} s · ${L('signed into the evidence chain','签入证据链')}</p>`:''}</li>
+      ${row?`<div class="rv-verdict" style="color:${{PASS:'#3c4652',ESCALATE:'#b7791f',BLOCK:'#b3412e'}[row.worst.v]}">${row.worst.v}</div><p class="note">${L('Kernel verdict at','内核判定于')} t = ${S.t.toFixed(0)} s · ${S.ev?L('signed into the evidence chain','签入证据链'):L('sealing…','封存中…')}</p>`:''}</li>
     <li><span class="cap">${L('Advisory path · neural network','建议路径 · 神经网络')}</span>
-      <p style="font-size:14px;margin:4px 0">${MODEL.fp?L(`Loaded: ${esc(MODEL.name)} (${(MODEL.size/1024).toFixed(1)} KB). Its fingerprint is written into every sealed record as advisory only.`,`已载入：${esc(MODEL.name)}（${(MODEL.size/1024).toFixed(1)} KB）。其指纹将作为“仅建议”写入每份封存记录。`):L('No advisory model loaded. Verdicts come from geometry alone.','未载入建议模型。判定仅来自几何。')}</p>
+      <p style="font-size:14px;margin:4px 0">${MODEL.fp?L(`Loaded: ${esc(MODEL.name)} (${(MODEL.size/1024).toFixed(1)} KB). This local fingerprint is separate from signed decisions.`,`已载入：${esc(MODEL.name)}（${(MODEL.size/1024).toFixed(1)} KB）。本地指纹与签名判定分开保存。`):L('No advisory model loaded. Verdicts come from geometry alone.','未载入建议模型。判定仅来自几何。')}</p>
       ${MODEL.fp?`<p class="rv-fp">${MODEL.fp}</p><p class="note">${L('Forecasts appear here once the model is trained on real labelled tracks and runs in the hosted app.','模型在真实标注轨迹上训练并在托管版运行后，预测将显示于此。')}</p>`:''}
       <div class="row-b"><label class="btn small" style="cursor:pointer">${L('Load model (.onnx)','载入模型（.onnx）')}<input type="file" accept=".onnx" id="md-file" hidden></label>${MODEL.fp?`<button type="button" class="btn small" id="md-clear">${L('Unload','卸载')}</button>`:''}</div></li>
    </ol>
-   <span class="cap" style="display:block;margin-top:12px">${L('Model card · core_stack9','模型卡 · core_stack9')}</span>
+   <span class="cap" style="display:block;margin-top:12px">${L('Model card · core_stack10','模型卡 · core_stack10')}</span>
    <table class="rv-t">${card.map(r=>`<tr><td style="width:30%">${r[0]}</td><td>${r[1]}</td><td style="text-align:right">${r[2]}</td></tr>`).join('')}</table>
-   <p class="note">${L('Next: train on real AIS labelled by the kernel, run the parity check, machine-check the Lean proof, then show forecasts here.','下一步：用内核标注的真实 AIS 训练，完成一致性检查，机器校验 Lean 证明，然后在此显示预测。')}</p>`;
+   <p class="note">${L('This view is for review only. The core’s advisory path is separate from the studio.','此视图仅供审查。核心建议路径独立于工作室。')}</p>`;
   $('md-file').onchange=async e=>{ const f=e.target.files[0]; if (!f) return; const buf=await f.arrayBuffer(); MODEL.name=f.name; MODEL.size=f.size; MODEL.fp='sha256:'+hex(await crypto.subtle.digest('SHA-256',buf)); paneModel(); };
   const c=$('md-clear'); if (c) c.onclick=()=>{ MODEL.name=MODEL.fp=MODEL.size=null; paneModel(); };
 }
@@ -2810,11 +2889,12 @@ async function hbRecord(F){
 
 /* ---------- view switching ---------- */
 function hbOn(){
-  if (GR.on || IS3(VIEW) || (typeof SK!=='undefined' && SK.on)) setView('comp');
+  if(!R3)return toast(L('Habitat requires WebGL','栖息地需要 WebGL'));
+  if (GR.on || IS3(VIEW) || assembled()) setView('comp');
   HB.on=true; VIEW='hab'; COMP.on=false; $('hab').hidden=false;
   ['gl','comp','labels'].forEach(id=>$(id).style.visibility='hidden'); COMP.cv.style.display='none';
   document.querySelector('.opts').style.display='none'; $('probe').hidden=true; document.querySelector('.hint').style.display='none';
-  for (const id of ['vComp','vSig','vField','vVox','vSite','vGrid','vStack']) $(id).classList.remove('on'); $('vHab').classList.add('on');
+  for (const id of ['vComp','vSig','vField','vSite','vGrid']) $(id).classList.remove('on'); $('vHab').classList.add('on');
   hbInitGL(); hbBuild(); hbResize();
   if (RV().tabs.includes('habitat')) showTab('habitat'); else hbOut(); }
 const _setViewHb=setView;
@@ -2826,205 +2906,113 @@ $('vHab').onclick=hbOn;
 const _seekHb=seek; seek=function(k){ _seekHb(k); if (HB.scn==='ejecta' && S.tab==='habitat'){ HB.res=null; hbOut(); } };
 const _loadSiteHb=loadSite; loadSite=async function(site){ const r=await _loadSiteHb(site); if (HB.scn==='ejecta' && !hbMoonSite()) HB.scn='nominal'; if (S.tab==='habitat') paneHabitat(); return r; };
 
-/* ÉTÈ stack as a voxel object. Shared by the website film and the studio Stack view.
-   Every layer is built from cubes on one grid: a stepped, chamfered square footprint. */
-function buildEteStack(opt){
-  opt = opt || {};
-  const C = 0.5;                       // voxel size
-  const G = new THREE.Group();
-  const layers = [];
-  const col = Object.assign({shell:0x1e1e21, shellDark:0x121214, board:0x2c2d31, tick:0xffffff,
-    free:0xe9e9ec, freeDk:0xbdbdc2, safe:0x7ef0c8, safeDk:0x2fae86, hazard:0xff7a45, hazardDk:0xd9531e, struct:0x4a4a50, structDk:0x3a3a3f,
-    ledNear:0xff7a45, ledMid:0xf2f2f2, ledFar:0x7ef0c8, mint:0x7ef0c8}, opt.colors||{});
-  const inMask = (i,j,n) => Math.abs(i)<=n && Math.abs(j)<=n && (Math.abs(i)+Math.abs(j) <= 2*n - Math.max(2,Math.round(n*0.4)));
-  const edge8 = (i,j,n) => { for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++) if ((a||b) && !inMask(i+a,j+b,n)) return true; return false; };
-  const cells = (n, ring) => { const out=[]; for (let i=-n;i<=n;i++) for (let j=-n;j<=n;j++) if (inMask(i,j,n) && (!ring || edge8(i,j,n))) out.push([i,j]); return out; };
-  const std = (c, o) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.55, metalness:.05}, o||{}));
-  function inst(list, geo, mat, place, shadow){
-    const m = new THREE.InstancedMesh(geo, mat, list.length), d = new THREE.Object3D();
-    list.forEach((c,k)=>{ place(d,c,k); d.updateMatrix(); m.setMatrixAt(k,d.matrix); });
-    m.instanceMatrix.needsUpdate = true; if (shadow!==false){ m.castShadow=true; m.receiveShadow=true; } return m; }
-  function wall(n, cubes, mat, gap){ const g=new THREE.Group(), list=[]; cells(n,1).forEach(([i,j])=>{ for (let k=0;k<cubes;k++) list.push([i,j,k]); });
-    g.add(inst(list, new THREE.BoxGeometry(C-gap, C-gap, C-gap), mat, (d,[i,j,k])=>d.position.set(i*C, (k+.5)*C - cubes*C/2, j*C))); return {g, list}; }
-  function plate(n, h, mat, gap){ return inst(cells(n,0), new THREE.BoxGeometry(C-gap, h, C-gap), mat, (d,[i,j])=>d.position.set(i*C,0,j*C)); }
-  function add(id, obj, y0, yEx){ obj.position.y=y0; G.add(obj); const L={id,obj,y0,yEx}; layers.push(L); obj.userData.layer=id; obj.traverse(o=>o.userData.layer=id); return L; }
-  const N = 8;   // inner half-width in voxels
-  const M = {};
-
-  // 1 · evidence lens: glass tiles with the etched hash tree
-  const lens = new THREE.Group();
-  M.glass = opt.light ? new THREE.MeshStandardMaterial({color:0xcfd8dc, roughness:.35, metalness:0, transparent:true, opacity:.55}) : new THREE.MeshPhysicalMaterial({color:0xffffff, roughness:.08, transparent:true, opacity:.3, clearcoat:1});
-  lens.add(plate(N+1, .14, M.glass, .03));
-  const etchCanvas = document.createElement('canvas'); etchCanvas.width=etchCanvas.height=1024;
-  M.etch = new THREE.CanvasTexture(etchCanvas); M.etch.encoding = THREE.sRGBEncoding;
-  function drawEtch(root){ const g=etchCanvas.getContext('2d'); g.clearRect(0,0,1024,1024);
-    g.strokeStyle='rgba(255,255,255,.9)'; g.fillStyle='rgba(255,255,255,.95)'; g.lineWidth=3;
-    const lv=[[512],[352,672],[272,432,592,752],[232,312,392,472,552,632,712,792]], ys=[300,420,540,660];
-    for (let l=0;l<lv.length-1;l++) lv[l].forEach((x,i)=>[lv[l+1][2*i],lv[l+1][2*i+1]].forEach(x2=>{ g.beginPath(); g.moveTo(x,ys[l]); g.lineTo(x2,ys[l+1]); g.stroke(); }));
-    lv.forEach((r,l)=>r.forEach(x=>{ g.fillRect(x-(l?8:13), ys[l]-(l?8:13), l?16:26, l?16:26); }));
-    g.font='500 32px monospace'; g.textAlign='center'; g.fillText(root ? 'root '+root.slice(0,16)+'…' : 'sha256 · merkle root · ecdsa p-256', 512, 780);
-    M.etch.needsUpdate = true; }
-  drawEtch(opt.root||null);
-  const ew=(2*(N+1)+1)*C*0.7, etch=new THREE.Mesh(new THREE.PlaneGeometry(ew,ew), new THREE.MeshBasicMaterial({map:M.etch, transparent:true, depthWrite:false}));
-  etch.rotation.x=-Math.PI/2; etch.position.y=.075; lens.add(etch);
-  add('lens', lens, 0.6, 8.6);
-
-  // 2 · rule shell: a voxel wall, five cubes high, with lit rule cubes in the top course
-  const shell = new THREE.Group();
-  M.shell = std(col.shell); M.tick = std(col.tick, {emissive:col.tick, emissiveIntensity:.55});
-  const SH=5, sw=cells(N+1,1), body=[], ticks=[];
-  sw.forEach(([i,j],q)=>{ for (let k=0;k<SH;k++){ (k===SH-1 && q%5===0 ? ticks : body).push([i,j,k]); } });
-  const cg = new THREE.BoxGeometry(C-.03, C-.03, C-.03), place=(d,[i,j,k])=>d.position.set(i*C,(k+.5)*C-SH*C/2,j*C);
-  shell.add(inst(body, cg, M.shell, place)); shell.add(inst(ticks, cg, M.tick, place));
-  add('shell', shell, -0.75, 5.0);
-
-  // 3 · voxel space: small voxels classified as open space, safe corridor, structure, hazard
-  const vox = new THREE.Group();
-  vox.add(wall(N+1, 1, M.shell.clone(), .03).g);
-  const s=.36, gap=.07, kinds={free:[],safe:[],hazard:[],struct:[]};
-  const lim=(N+.5)*C - s*.6, n=Math.ceil(lim/(s+gap));
-  for (let i=-n;i<=n;i++) for (let j=-n;j<=n;j++){ const x=i*(s+gap), z=j*(s+gap);
-    if (!inMask(Math.round(x/C), Math.round(z/C), N)) continue;
-    const quay=Math.abs(x*.6+z*.8-.9)<.28, haz=Math.hypot(x-1.7,z+1.3)<1.0, corr=Math.abs(z-x*.25+2.2)<.38;
-    kinds[quay?'struct':haz?'hazard':corr?'safe':'free'].push([x,z]); }
-  M.vox = {};
-  const vg = new THREE.BoxGeometry(s,s,s), hk={struct:2.1, hazard:1.5, safe:1, free:1};
-  for (const k in kinds){ M.vox[k] = std(col[k+'Dk'], {emissive:col[k], emissiveIntensity:k==='struct'?0:(k==='free'?.04:.22)});
-    vox.add(inst(kinds[k], vg, M.vox[k], (d,[x,z])=>{ d.position.set(x,(hk[k]-1)*s/2,z); d.scale.set(1,hk[k],1); })); }
-  add('vox', vox, -1.85, 2.0);
-
-  // 4 · field board: stepped circuit plate, distance LEDs, copper route around the hazard
-  const board = new THREE.Group();
-  M.board = std(col.board, {metalness:.1}); M.copper = std(0xd9a86c, {roughness:.35, metalness:.8});
-  board.add(plate(N, .12, M.board, .02));
-  const leds=[]; for (let i=-N;i<=N;i++) for (let j=-N;j<=N;j++) if (inMask(i,j,N-1)) leds.push([i*C*.9, j*C*.9]);
-  M.led = new THREE.MeshBasicMaterial({toneMapped:false});
-  const ledMesh = inst(leds, new THREE.BoxGeometry(.2,.1,.2), M.led, (d,[x,z])=>d.position.set(x,.11,z), false);
-  const hz=new THREE.Vector2(1.7,-1.3);
-  function colourLeds(near, mid, far){ const cA=new THREE.Color(near), cB=new THREE.Color(mid), cC=new THREE.Color(far);
-    leds.forEach(([x,z],k)=>{ const t=Math.max(0,Math.min(1,(Math.hypot(x-hz.x,z-hz.y)-1)/3.2)); ledMesh.setColorAt(k, t<.35?cA.clone().lerp(cB,t/.35):cB.clone().lerp(cC,(t-.35)/.65)); });
-    ledMesh.instanceColor.needsUpdate=true; }
-  colourLeds(col.ledNear, col.ledMid, col.ledFar); board.add(ledMesh);
-  const pts=[]; for (let k=0;k<=40;k++){ const u=k/40, x=-3.2+6.4*u; let z=-.6+1.2*u; const d=Math.hypot(x-hz.x,z-hz.y); if (d<2.2) z+=(2.2-d)*.9; pts.push(new THREE.Vector3(x,.08,z)); }
-  board.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.045,6), M.copper));
-  const tab=new THREE.Mesh(new THREE.BoxGeometry(1.3,.06,.9), std(0xc58b2e,{roughness:.4,metalness:.3})); tab.position.set(-1.0,-.02,(N+.9)*C); board.add(tab);
-  add('board', board, -2.45, -0.55);
-
-  // 5 · safety kernel: voxel tray, carrier board and a normal chip package
-  const base = new THREE.Group();
-  const BH=4; base.add(wall(N+1, BH, M.shell.clone(), .03).g);
-  base.add((()=>{ const p=plate(N, .12, std(0x1c1c1f,{roughness:.85}), .02); p.position.y=-BH*C/2+.06; return p; })());
-  const fy=-BH*C/2+.12;
-  const cb=new THREE.Mesh(new THREE.BoxGeometry(3.4,.1,2.6), std(0x1f3a2e,{roughness:.6})); cb.position.set(0,fy+.25,0); cb.castShadow=cb.receiveShadow=true; base.add(cb);
-  M.chip = std(0x0e0c11, {roughness:.45, metalness:.1}); M.pin = std(0xcfd2d6, {roughness:.3, metalness:.9});
-  const ch=new THREE.Mesh(new THREE.BoxGeometry(1.5,.2,1.5), M.chip); ch.position.set(0,fy+.4,0); ch.castShadow=true; base.add(ch);
-  for (let sd=0;sd<4;sd++) for (let k=0;k<10;k++){ const p=new THREE.Mesh(new THREE.BoxGeometry(.07,.06,.16), M.pin), o=-.6+k*.1333;
-    const ps=[[o,.78],[o,-.78],[.78,o],[-.78,o]][sd]; p.position.set(ps[0],fy+.32,ps[1]); if (sd>1) p.rotation.y=Math.PI/2; base.add(p); }
-  const mc=document.createElement('canvas'); mc.width=mc.height=256; const mg=mc.getContext('2d'); mg.fillStyle='#bdbdc2'; mg.textAlign='center';
-  mg.font='600 40px monospace'; mg.fillText('ÉTÈ',128,110); mg.font='500 26px monospace'; mg.fillText('KRNL-01',128,150); mg.fillText('2026',128,184);
-  const mt=new THREE.CanvasTexture(mc); mt.encoding=THREE.sRGBEncoding;
-  const lab=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3), new THREE.MeshBasicMaterial({map:mt,transparent:true})); lab.rotation.x=-Math.PI/2; lab.position.set(0,fy+.502,0); base.add(lab);
-  M.status = new THREE.MeshBasicMaterial({color:0x7ef0c8, toneMapped:false});
-  const led1=new THREE.Mesh(new THREE.BoxGeometry(.22,.12,.22), M.status); led1.position.set(1.35,fy+.36,-.9); base.add(led1);
-  [[1.25,.8],[-1.25,.9]].forEach(([x,z],i)=>{ const p=new THREE.Mesh(new THREE.BoxGeometry(i?.5:.25,.12,i?.22:.14), i?M.pin:M.chip); p.position.set(x,fy+.36,z); base.add(p); });
-  const bat=new THREE.Mesh(new THREE.BoxGeometry(2.4,.55,1.0), std(0x8a8a90,{roughness:.5,metalness:.4})); bat.position.set(.2,fy+.32,2.35); bat.castShadow=true; base.add(bat);
-  add('kernel', base, -3.55, -3.55);
-
-  // 6 · site anchor: mint glass tiles
-  const anchor = new THREE.Group();
-  M.mint = new THREE.MeshPhysicalMaterial({color:col.mint, roughness:.25, transparent:true, opacity:.55, clearcoat:1});
-  anchor.add(plate(5, .1, M.mint, .03));
-  add('anchor', anchor, -4.65, -6.3);
-
-  function setExplode(e){ layers.forEach(L=>{ L.obj.position.y = L.y0 + (L.yEx-L.y0)*e; }); }
-  function setVerdict(v){ const c={PASS:0x7ef0c8, ESCALATE:0xffb547, BLOCK:0xff5a3c}[v]||0x7ef0c8; M.status.color.setHex(c); M.tick.emissive.setHex(v==='BLOCK'?0xff5a3c:v==='ESCALATE'?0xffb547:0xffffff); M.tick.color.copy(M.tick.emissive); }
-  function highlight(id){ layers.forEach(L=>{ L.obj.traverse(o=>{ if (o.material && !Array.isArray(o.material)){ if (o.material.__op===undefined) o.material.__op = o.material.transparent ? o.material.opacity : 1;
-      const dim = id && L.id!==id; o.material.transparent = dim || o.material.__op<1; o.material.opacity = dim ? Math.min(.18,o.material.__op) : o.material.__op; o.material.needsUpdate=true; } }); }); }
-  return {group:G, layers, setExplode, setVerdict, drawEtch, colourLeds, highlight, ids:layers.map(l=>l.id)};
+// Sample the studio's mixed-sign tensor around the last available position.
+// Never use the interpolated machine position inside a gap.
+function tensorProfile(st){
+  const [x0,y0,x1,y1]=S.site.extent, scale=Math.max(x1-x0,y1-y0)
+  const p=st.tr.at(-1), src=sigStatic()
+  if(!p||!scale)return st.checks.map(()=>0)
+  for(const h of S.site.hazards){
+    const R=hazR(h,st.cut)
+    if(R>=0)src.push({s:-1,w:1.4,phi:(x,y)=>Math.hypot(x-h.c[0],y-h.c[1])-R-h.d})
+  }
+  const eps=(scale*.02)**2
+  return st.checks.map((_,i)=>{
+    const u=i*2*Math.PI/st.checks.length, dx=Math.cos(u), dy=Math.sin(u)
+    const {a,b,c}=sigAt({src,mv:[]},p.x+.12*scale*dx,p.y+.12*scale*dy,eps,.004*scale)
+    return Math.tanh(5*eps*(a*dx*dx+2*b*dx*dy+c*dy*dy))
+  })
 }
-
-/* Stack view + tab: the ÉTÈ stack as one voxel object, bound to the loaded site.
-   Each layer reads live state: evidence root, rule pack, voxel grid, current verdict, kernel timing, site. */
-const SK = {on:false, R:null, scene:null, cam:null, stk:null, e:1, sel:null, orb:{th:-0.55,ph:1.22,r:46}};
-function skInitGL(){
-  if (SK.R) return; const cv=$('stkgl');
-  SK.R=new THREE.WebGLRenderer({canvas:cv, antialias:true}); SK.R.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-  SK.R.outputEncoding=THREE.sRGBEncoding; SK.R.toneMapping=THREE.ACESFilmicToneMapping; SK.R.toneMappingExposure=1.0; SK.R.shadowMap.enabled=true; SK.R.shadowMap.type=THREE.PCFSoftShadowMap;
-  SK.scene=new THREE.Scene(); SK.scene.background=new THREE.Color(0xffffff);
-  SK.cam=new THREE.PerspectiveCamera(30,1,0.1,300);
-  SK.scene.add(new THREE.HemisphereLight(0xffffff,0x9a9aa0,0.75));
-  const key=new THREE.DirectionalLight(0xffffff,0.9); key.position.set(8,24,12); key.castShadow=true; key.shadow.mapSize.set(2048,2048);
-  Object.assign(key.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:60}); key.shadow.bias=-0.0004; SK.scene.add(key);
-  const fill=new THREE.DirectionalLight(0xffffff,0.35); fill.position.set(-12,6,-8); SK.scene.add(fill);
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80), new THREE.ShadowMaterial({opacity:.14})); floor.rotation.x=-Math.PI/2; floor.position.y=-7.2; floor.receiveShadow=true; SK.scene.add(floor);
-  SK.stk=buildEteStack({light:true, colors:{tick:0xffffff}}); SK.scene.add(SK.stk.group);
-  let drag=null;
-  cv.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,m:false}; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if (Math.abs(dx)+Math.abs(dy)>3) drag.m=true;
-    SK.orb.th-=dx*0.008; SK.orb.ph=Math.max(0.35,Math.min(1.5,SK.orb.ph-dy*0.008)); drag.x=e.clientX; drag.y=e.clientY; skDraw(); });
-  cv.addEventListener('pointerup',e=>{ if (drag && !drag.m) skPick(e); drag=null; });
-  cv.addEventListener('wheel',e=>{ e.preventDefault(); SK.orb.r=Math.max(18,Math.min(70,SK.orb.r*(1+e.deltaY*0.001))); skDraw(); },{passive:false});
-  $('stk-e').addEventListener('input',e=>{ SK.e=+e.target.value; SK.stk.setExplode(SK.e); skDraw(); });
-  new ResizeObserver(()=>{ if (SK.on) skResize(); }).observe($('stk'));
+const assembled=()=>VIEW==='intent'||VIEW==='topos'
+const stageAssembly=ETE_ASSEMBLY.mount($('ishell'),i=>ETE_INTENT.choose(i))
+const FOLDERS=[
+  [['Observe','观测'],['site','assets','field','run']],
+  [['Analyse','分析'],['intent','threat','verdict','route','habitat']],
+  [['Verify','核验'],['evidence','review','impact','contest']],
+  [['Tools','工具'],['model','test','chip','learn','pilot']]
+]
+function syncFolders(t){
+  const allowed=RV().tabs
+  $('folders').innerHTML=FOLDERS.map(([label,keys])=>{
+    const tabs=keys.filter(k=>allowed.includes(k))
+    return tabs.length?`<button type="button" aria-pressed="${tabs.includes(t)}" data-folder="${tabs[0]}">${LL(label)}</button>`:''
+  }).join('')
+  const keys=FOLDERS.find(([,keys])=>keys.includes(t))?.[1]||[]
+  for(const n of ALL_TABS){
+    const b=$('tab-'+n)
+    b.style.display=keys.includes(n)&&allowed.includes(n)?'':'none'
+    b.style.order=String(keys.indexOf(n))
+  }
 }
-function skResize(){ const b=$('stk'), w=b.clientWidth, h=b.clientHeight; if (!w||!h) return; SK.R.setSize(w,h,false); SK.cam.aspect=w/h; SK.cam.updateProjectionMatrix(); skDraw(); }
-function skDraw(){ if (!SK.R||!SK.on) return; const {th,ph,r}=SK.orb, cy=-1.4+2.2*SK.e;
-  SK.cam.position.set(r*Math.sin(ph)*Math.sin(th), cy+r*Math.cos(ph), r*Math.sin(ph)*Math.cos(th)); SK.cam.lookAt(0,cy-0.2,0); SK.R.render(SK.scene,SK.cam); }
-function skPick(e){ const cv=$('stkgl'), r=cv.getBoundingClientRect(), m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
-  const rc=new THREE.Raycaster(); rc.setFromCamera(m,SK.cam); const hit=rc.intersectObject(SK.stk.group,true)[0];
-  const id=hit?hit.object.userData.layer:null; SK.sel=(id&&id!==SK.sel)?id:null; skSync(); }
-function skLive(){
-  const s=S.site, E=S.ev, subj=(S.sel&&S.sel.kind==='agent'&&S.run.rows[S.sel.id])?S.sel.id:s.agents[0].id, row=S.run.rows[subj][S.k], w=row.worst;
-  const assumed=s.zones.filter(z=>z.src&&z.src.kind==='assumed').length;
-  return {s, E, row, w, subj, assumed};
+$('folders').onclick=e=>{
+  const b=e.target.closest('[data-folder]')
+  if(b)showTab(b.dataset.folder)
 }
-function skRows(){
-  const {s,E,row,w,subj,assumed}=skLive(), vx=VX.nx*VX.ny*VX.nz, vc={PASS:'#3c4652',ESCALATE:'#b7791f',BLOCK:'#b3412e'}[w.v];
-  return [
-    ['lens', L('Evidence lens','证据镜'), L('Every verdict is signed and chained into a record anyone can recompute.','每个判定都被签名并链入任何人都能复算的记录。'),
-      E?`<span class="num">${E.root.slice(0,16)}…</span> · ${E.recs.length} ${L('records','条记录')} · ECDSA P-256`:L('building…','构建中…')],
-    ['shell', L('Rule shell','规则壳'), L('Permits, setbacks and standards compiled into boundaries a machine can follow.','许可、退让和标准被编译为机器能遵循的边界。'),
-      `${s.zones.length} ${L('rules','条规则')} · ${assumed} ${L('assumed','假设')}${S.packHash?` · <span class="num">${S.packHash.slice(0,10)}…</span>`:''}`],
-    ['vox', L('Voxel space','体素空间'), L('The site as voxels: open space, safe corridors, structure and hazard.','以体素表达场地：开放空间、安全通道、结构与危险。'),
-      `<span class="num">${VX.nx}×${VX.ny}×${VX.nz}</span> = ${vx.toLocaleString()} ${L('voxels','个体素')} · ${L('up to','至')} ${VX.zmax} m`],
-    ['board', L('Field board','场板'), L('Distance to every boundary, everywhere. Routes bend around danger.','处处计算到每条边界的距离。路线绕开危险。'),
-      `<b style="color:${vc}">${w.v}</b> · ${esc(subj)} · ${isFinite(w.c)?w.c.toFixed(1)+' m':'–'} ${L('clearance','余量')} · t = ${row.t.toFixed(1)} s`],
-    ['kernel', L('Safety kernel','安全内核'), L('Deterministic. Geometry overrides the model; the model never lowers a verdict.','确定性。几何优先于模型；模型永不降低判定。'),
-      S.us===null?'…':`<span class="num">${S.us.toFixed(1)} µs</span> ${L('per pose on this device','本设备每个位姿')}`],
-    ['anchor', L('Site anchor','场地锚'), L('Fixed to a real place.','锚定在真实场所。'),
-      `${esc(LL(s.name))} · ${s.agents.length} ${L('machines','台机器')}`]];
+function paneSafety(){
+  const s=S.site, a=s.agents.find(x=>S.sel?.kind==='agent'&&S.sel.id===x.id)||s.agents[0]
+  const row=S.run.rows[a.id][S.k], w=row.worst
+  const observed=(s.observed||s._imported)&&!s._probeOnly
+  const rx=observed?ETE_AUDIT.receive(a,S.t):null
+  const items=[
+    ['Site inputs','场地输入',s.geo?.crs||L('Local','本地'),'site'],
+    ['Observation','观测',!rx?L('Simulated','模拟'):rx.last?fmtT(rx.last[0]):'—','run'],
+    ['Continuity','连续性',!rx?'—':rx.open?L('Overdue','超时'):rx.usual?L('Tracking','跟踪中'):'…','threat'],
+    ['Rule geometry','规则几何',s.zones.length+' '+L('zones','分区'),'assets'],
+    ['Clearance','净空',mm(w.c),'verdict'],
+    ['Model advice','模型建议',L('Illustrative','示意'),'model'],
+    ['Guardrail','安全判定',w.v,'verdict'],
+    ['Intent checks','意图核查','15','intent'],
+    ['Commitment','承诺',S.ev?'SHA-256':'…','evidence'],
+    ['Signed record','签名记录',S.ev?'P-256':'…','proof']
+  ]
+  const box=$('pane-safety')
+  const rows=items.map(([en,zh,value,t],i)=>{
+    const key=t==='proof'?'evidence':t, ok=RV().tabs.includes(key)
+    return `<button type="button" id="safety-${i+1}" data-safety="${t}" ${ok?'':'disabled'} class="${S.tab===key?'current':''}"><span>${String(i+1).padStart(2,'0')}</span>${L(en,zh)}<small>${ok?esc(value):'—'}</small></button>`
+  }).join('')
+  box.innerHTML=`<div class="safety-list">${rows}</div><p class="note">${L('Geometry sets the verdict. The model can add caution. Intent checks explain what the evidence supports.','几何决定判定，模型可增加谨慎程度。意图核查说明证据能支持什么。')}</p>`
 }
-function paneStack(){
-  const el=$('pane-stack'); if (!el) return;
-  el.innerHTML=`<h2>${L('Stack','技术栈')}</h2>
-    <p class="note">${L('One object, six layers, all reading the site that is loaded now. Tap a layer here or in the view.','一个对象、六个层，全部读取当前载入的场地。在此处或视图中点击某一层。')}</p>
-    <ol class="sk-list">${skRows().map(([id,t,d,v],i)=>`<li data-sk="${id}" class="${SK.sel===id?'on':''}"><span class="cap">0${i+1}</span><div><b>${t}</b><span class="sk-v">${v}</span><span class="sk-d">${d}</span></div></li>`).join('')}</ol>
-    ${SK.on?'':`<div class="row-b"><button type="button" class="btn solid" id="sk-open">${L('Open the stack view','打开技术栈视图')}</button></div>`}
-    <p class="note">${L('The object is a concept form of the software stack. Values are live from this session.','该对象是软件栈的概念形态。数值实时来自本次会话。')}</p>`;
-  el.querySelectorAll('[data-sk]').forEach(li=>li.onclick=()=>{ SK.sel=SK.sel===li.dataset.sk?null:li.dataset.sk; skSync(); });
-  const op=$('sk-open'); if (op) op.onclick=()=>skOn();
+$('pane-safety').onclick=e=>{
+  const b=e.target.closest('[data-safety]')
+  if(!b||b.disabled)return
+  if(['evidence','proof'].includes(b.dataset.safety))openProof()
+  else showTab(b.dataset.safety)
 }
-function skSync(){
-  if (SK.stk){ const {w}=skLive(); SK.stk.setVerdict(w.v); if (S.ev && SK.root!==S.ev.root){ SK.root=S.ev.root; SK.stk.drawEtch(S.ev.root); } SK.stk.highlight(SK.sel); skDraw(); }
-  const t=$('stk-tag'); if (t){ const r=SK.sel?skRows().find(x=>x[0]===SK.sel):null; t.innerHTML=r?`${r[1]} · ${r[3]}`:L('ÉTÈ stack · drag to turn · click a layer','ÉTÈ 技术栈 · 拖动旋转 · 点击某一层'); }
-  if (S.tab==='stack') paneStack();
+function openProof(){
+  if(!RV().tabs.includes('evidence'))return
+  if(S.playing)$('playBtn').click()
+  if(assembled()||S.tab==='intent'||S.tab==='threat'){
+    const st=ETE_INTENT.current()
+    if(fullMachines())select('agent',st.a.id,true)
+    if(st.cut!==S.t)seek(Math.round(st.cut/S.site.dt))
+  }
+  showTab('evidence')
+  $('pane-evidence').scrollTop=0
 }
-function skOn(){
-  if (HB.on || GR.on || IS3(VIEW)) setView('comp');
-  SK.on=true; VIEW='stack'; COMP.on=false; $('stk').hidden=false;
-  ['gl','comp','labels'].forEach(id=>$(id).style.visibility='hidden'); COMP.cv.style.display='none';
-  document.querySelector('.opts').style.display='none'; $('probe').hidden=true; document.querySelector('.hint').style.display='none';
-  for (const id of ['vComp','vSig','vField','vVox','vSite','vGrid','vHab']) $(id).classList.remove('on'); $('vStack').classList.add('on');
-  skInitGL(); SK.stk.setExplode(SK.e); $('stk-e').value=SK.e; skResize(); skSync();
-  if (RV().tabs.includes('stack')) showTab('stack'); }
-const _setViewSk=setView;
-setView=function(mode){
-  if (mode==='stack') return skOn();
-  if (SK.on){ SK.on=false; $('stk').hidden=true; $('vStack').classList.remove('on'); document.querySelector('.opts').style.display=''; ['gl','comp'].forEach(id=>$(id).style.visibility=''); if (VIEW==='stack') VIEW='comp'; }
-  return _setViewSk(mode); };
-$('vStack').onclick=skOn;
-const _seekSk=seek; seek=function(k){ _seekSk(k); if (SK.on || S.tab==='stack') skSync(); };
-const _loadSiteSk=loadSite; loadSite=async function(site){ const r=await _loadSiteSk(site); setTimeout(()=>{ if (SK.on || S.tab==='stack') skSync(); }, 1500); return r; };
+$('proofBtn').onclick=openProof
+$('vIntent').onclick=()=>{setView('intent');showTab('intent')}
+$('vTopos').onclick=()=>setView('topos')
+$('as-reset').onclick=()=>{stageAssembly.restart()}
+$('as-pick').onchange=e=>ETE_INTENT.choose(e.target.value===''?null:+e.target.value)
+let lastProfile=null
+function syncAssembly(){
+  if(!S.run)return
+  if(S.ltab==='safety')paneSafety()
+  $('proofBtn').textContent=L('Cryptography','密码学')+(S.ev?' · '+S.ev.root.slice(0,7):' · …')
+  if(!assembled())return
+  const st=ETE_INTENT.current(), selected=S.tab==='intent'?ETE_INTENT.selection():null
+  if(lastProfile!==st){
+    lastProfile=st
+    st.tensor=tensorProfile(st)
+    $('as-pick').innerHTML=`<option value="">${L('Inspect a check','选择核查项')}</option>`+
+      st.checks.map((c,i)=>`<option value="${i}">${String(i+1).padStart(2,'0')} · ${esc(c.name)}</option>`).join('')
+  }
+  $('as-pick').value=selected==null?'':String(selected)
+  const count=status=>st.checks.filter(c=>c.status===status).length
+  $('as-title').textContent=(VIEW==='topos'?L('Topos · tensor field','拓扑 · 张量场'):L('Intent','意图'))+' · '+fmtT(st.cut)
+  $('as-key').innerHTML=`<span>${count('Verified')} ${L('verified','已核查')}</span><span>${count('Flag')} ${L('flagged','标记')}</span><span>${count('Unknown')} ${L('unknown','未知')}</span>`
+  stageAssembly.set(st.checks,VIEW,st.tensor,selected)
+}
 
 /* ───────────────────────── chrome ───────────────────────── */
 function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(()=>t.style.display='none', 2400); }
@@ -3032,7 +3020,7 @@ function applyLang(){ document.documentElement.lang = ZH?'zh':'en'; $('langBtn')
   document.querySelectorAll('[data-en]').forEach(el => el.textContent = ZH ? el.dataset.zh : el.dataset.en);
   $('playBtn').textContent = S.playing?L('Pause','暂停'):L('Play','播放'); }
 $('langBtn').onclick = () => { ZH=!ZH; try { localStorage.setItem('ete-lang', ZH?'zh':'en'); } catch(e){}
-  applyLang(); applyRole(); fillSites(); $('srcChip').textContent = S.site._imported ? L('Your data · this browser only','您的数据 · 仅本浏览器') : S.site.trace ? L('Traced from your masterplan','取自您的总体规划') : L('Illustrative geometry','示意几何');
+  applyLang(); applyRole(); fillSites(); $('srcChip').textContent = S.site._imported ? L('Your data · this browser only','您的数据 · 仅本浏览器') : S.site.id==='mine-gap' ? L('Synthetic mine','合成矿区') : S.site.trace ? L('Traced from your masterplan','取自您的总体规划') : L('Illustrative geometry','示意几何');
   const keep={...ORB}; buildScene(); Object.assign(ORB, keep); showTab(S.tab); showLeft(S.ltab); refreshLive(); setView(VIEW); };
 window.addEventListener('resize', drawStrip);
 document.addEventListener('click', e => { const el=e.target.closest('[data-layer-go]'); if (!el) return; S.focus=el.dataset.layerGo; showLeft('layers'); updateScene(); });
@@ -3041,5 +3029,17 @@ $('roleModal').addEventListener('click', e => { if (e.target.id==='roleModal') r
 document.addEventListener('keydown', e => { if (e.key==='Escape') roleModal(false); });
 $('optHeat').onchange = () => updateScene();
 let FIRST = true; try { FIRST = !localStorage.getItem('ete-role'); } catch(e){}
-initComposition(); applyLang(); fillSites(); loadSite(SITES[0]); setView('comp'); if (FIRST) roleModal(true);
+$('mineCase').onclick=openMine;
+initComposition(); applyLang();
+if (['#rogue','#proof','#intent','#topos'].includes(location.hash)){
+  openMine();
+  const t=Number(new URLSearchParams(location.search).get('t'));
+  if (MINE_STEPS.includes(t)) seek(t);
+  const layer=Number(new URLSearchParams(location.search).get('layer'));
+  if(Number.isInteger(layer)&&layer>=1&&layer<=10) $('safety-'+layer).click();
+  if(location.hash==='#proof') openProof();
+  if(location.hash==='#intent') showTab('intent');
+  if(location.hash==='#topos') setView('topos');
+}
+else { fillSites(); loadSite(SITES[0]); setView(RV().tabs.includes('intent')?'intent':'comp'); if (FIRST) roleModal(true); }
 (async () => { try { if (window.claude && window.claude.use) DL = await window.claude.use('downloads'); } catch(e){ DL=null; } })();

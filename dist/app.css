@@ -265,18 +265,6 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 @media (min-width:1101px){.opts{right:424px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.opts::-webkit-scrollbar{display:none}.opts label{flex:none}}
 @media (min-width:1101px) and (max-width:1180px){.opts{right:372px}}
 
-#stk{position:absolute;inset:118px 420px 112px 336px;z-index:3;background:#fff;border:1px solid rgba(20,20,24,.08);border-radius:18px;overflow:hidden}
-#stk canvas{width:100%;height:100%;display:block;cursor:grab}
-@media(max-width:1180px){#stk{inset:118px 368px 112px 302px}}
-@media(max-width:1100px){#stk{inset:36px 8px 8px 8px;min-height:420px}}
-.sk-ex{position:absolute;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.94);border:1px solid rgba(20,20,24,.1);border-radius:999px;padding:6px 12px;font:10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#141418}
-.sk-ex input{width:140px;accent-color:#141418}
-.sk-list{list-style:none;margin:12px 0;padding:0}
-.sk-list li{display:grid;grid-template-columns:30px 1fr;gap:8px;padding:11px 8px;border-top:1px solid rgba(20,20,24,.08);cursor:pointer;border-radius:10px}
-.sk-list li:first-child{border-top:0}.sk-list li.on{background:rgba(20,20,24,.06)}
-.sk-list div>b{display:block;font-size:15px;font-weight:600}
-.sk-v{display:block;font-size:13px;color:#141418;margin:3px 0}.sk-v .num{font-family:var(--mono);font-size:12px}
-.sk-d{display:block;font-size:12px;color:#8a8b90;line-height:1.35}
 
 /* unknown: a value that could not be evaluated, or a telemetry gap. Never drawn as a pass. */
 .v.UNKNOWN{background:transparent;color:#55565c;border:1px dashed #6f6f77}
@@ -295,3 +283,93 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 
 /* an element with the hidden attribute never covers the scene, whatever its layout */
 [hidden]{display:none!important}
+
+/* Threat review uses the studio's paper panels, timeline and controls. */
+.tabs{position:relative;flex-shrink:0}
+.rm-case{width:100%;margin-bottom:12px;border-color:var(--text)}
+.rmodal{overflow:auto;align-items:safe center}
+#pane-threat{overflow-wrap:anywhere}
+#pane-threat h2{margin:5px 0 10px;font-size:23px}
+#pane-threat .cap{color:var(--ash)}
+#pane-threat summary{cursor:pointer}
+.th-controls{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
+.th-controls .btn.small{flex:auto;min-height:32px;padding:6px;letter-spacing:.065em;white-space:nowrap}
+.th-controls [aria-pressed=true]{color:white;background:var(--text)}
+.th-status{padding:10px 0 4px;border-top:1px solid var(--line);margin-top:12px}
+.th-status strong{font:400 22px var(--serif)}
+.th-status p,#pane-threat .chain li p.num{font:12px/1.5 var(--mono);margin:4px 0}
+#pane-threat select,#impCrs{max-width:100%}
+@media(max-width:900px){
+  body{display:flex;flex-direction:column;height:auto}
+  body>*{flex-shrink:0}
+  .top{order:-3;padding:8px 12px}
+  .top .chipx{display:none}
+  .top #roleBtn{margin-left:auto}
+  #stage{order:-2}
+  .time{order:-1}
+  #rightP{order:0}
+  #leftP{order:1}
+  .side .pane{flex:auto}
+  .site-sel{max-width:100%}
+  .reviewing-threat #stage{height:34vh;min-height:230px}
+  .reviewing-threat .top{position:relative}
+  .reviewing-threat .time{margin-bottom:0}
+}
+@media(max-width:520px){
+  .time{grid-template-columns:auto 1fr auto;gap:5px 9px}
+  .time canvas{grid-column:1/-1;grid-row:2;height:25px}
+  .legend{gap:7px;letter-spacing:.04em}
+  #rowsLbl{overflow-wrap:anywhere}
+  .top .brand{font-size:17px}
+  .top .rnd{padding:0 8px}
+}
+.receiver-strip .legend>span:not(#rowsLbl){display:none}
+
+/* The assembly occupies the available drawing area between the inspectors. */
+#assembly{position:absolute;inset:89px 425px 102px 333px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px;z-index:3}
+#assembly[hidden],.vsw [hidden],#proofBtn[hidden]{display:none}
+#stage #ishell{min-height:0;min-width:0;object-fit:contain;touch-action:none}
+.as-heading,.as-foot,.as-key{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
+.as-heading .cap{color:var(--ash)}
+.as-foot{flex-direction:column}
+.as-key{font:11px var(--sans);color:var(--ash)}
+.as-key span:before{content:'';display:inline-block;width:7px;height:7px;margin-right:5px;border:1px solid var(--text);border-radius:50%}
+.as-key span:nth-child(2):before{background:var(--block);border-color:var(--block)}
+.as-key span:last-child:before{border:1px dashed #b7791f}
+#as-pick,#iagent{border:1px solid var(--line);border-radius:14px;padding:5px 10px;background:white;font:12px var(--sans)}
+#as-pick{max-width:100%}
+.vsw{min-width:0;flex:1 1 auto;scrollbar-width:thin}
+#sitePills{flex:none}
+.vsw .pill{padding:7px 10px;letter-spacing:.08em}
+#proofBtn{background:var(--text);color:white}
+#folders{display:grid;grid-template-columns:repeat(4,1fr);margin:12px 12px 0;gap:3px}
+#folders button{font:12px var(--sans);background:transparent;color:var(--ash);border:0;border-bottom:1px solid var(--line);padding:8px 0;cursor:pointer}
+#folders button:before{content:'';display:block;width:15px;height:10px;border:1px solid;border-radius:1px 3px 3px 3px;box-shadow:-3px -4px 0 -3px currentColor;margin:0 auto 6px}
+#folders button[aria-pressed=true]{color:var(--text);font-weight:600;border-bottom:2px solid currentColor}
+#folders button[aria-pressed=true]:before{background:currentColor}
+#rightP .tabs{flex-wrap:wrap;border-radius:14px}
+#rightP .tabs button{padding:7px;letter-spacing:.06em}
+.check-card{border:1px solid var(--line);border-radius:13px;padding:13px;margin:10px 0;overflow-wrap:anywhere}
+#recBox details{padding:10px 0}
+#recBox pre.mono{background:#f4f4f2!important}
+#pane-safety .note{font-size:14px}
+.safety-list button{display:grid;width:100%;grid-template-columns:23px 1fr auto;align-items:center;gap:6px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:12px 5px;cursor:pointer;font-size:15px}
+.safety-list span,.safety-list small{font:10.5px var(--mono);color:var(--ash)}
+.safety-list button.current,.safety-list button:hover{background:#f0f0ef;border-radius:7px}
+.safety-list button:disabled{opacity:.55;cursor:default}
+@media(max-width:1440px){.top .chipx{display:none}}
+@media(min-width:901px) and (max-width:1180px){
+  #assembly{inset:88px 365px 104px 295px}
+  .top{gap:6px}#sitePills{max-width:194px}.site-sel{max-width:100%}
+}
+@media(max-width:900px){
+  .top{position:relative}
+  .vsw{order:4;flex:0 0 100%}
+  #assembly{inset:10px 16px}
+  .reviewing-threat #stage:has(#assembly:not([hidden])),#stage:has(#assembly:not([hidden])){min-height:330px;height:48vh}
+  .as-foot{gap:5px}
+  #proofBtn{font-size:11px}
+  .top #roleBtn{margin-left:0}
+  #sitePills{flex:auto}
+  .as-heading,.as-foot{max-width:100%}
+}
