@@ -14,6 +14,7 @@
   <canvas id="comp" aria-label="Governance composition of the site; click a circle"></canvas>
   <div id="labels"></div>
   <div id="maphud" class="maphud glass" hidden aria-live="off"></div>
+  <div id="calc" class="calc glass" hidden aria-live="off"></div>
   <div id="grid" hidden></div><div id="assembly" hidden>
     <div class="as-heading"><span class="cap" id="as-title"></span><button type="button" class="btn small" id="as-reset" data-en="Reassemble" data-zh="重新组装">Reassemble</button></div>
     <canvas id="ishell" width="1000" height="1000" aria-label="Drag to turn the assembly. Select a face or use the check picker."></canvas>
@@ -29,6 +30,8 @@
     <label><input type="checkbox" id="optEgress" checked> <span data-en="Egress" data-zh="疏散">Egress</span></label>
     <label><input type="checkbox" id="optHeat"> <span data-en="Heat map" data-zh="热力图">Heat map</span></label>
     <label><input type="checkbox" id="optField"> <span data-en="Coupling field" data-zh="耦合场">Coupling field</span></label>
+    <label><input type="checkbox" id="optInfra" checked> <span data-en="Infrastructure" data-zh="基础设施">Infrastructure</span></label>
+    <label><input type="checkbox" id="optCalc" checked> <span data-en="Live calculation" data-zh="实时计算">Live calculation</span></label>
     <label><input type="checkbox" id="optTop"> <span data-en="Plan" data-zh="平面">Plan</span></label>
   </div>
 </div>
@@ -111,6 +114,8 @@
 <script src="assembly.js"></script>
 <script src="tensor-shell.js"></script>
 <script src="layers-framework.js"></script>
+<script src="relief.js"></script>
+<script src="port-node.js"></script>
 <script src="intent.js"></script>
 <script src="studio.js"></script>
 </body>

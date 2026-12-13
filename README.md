@@ -134,4 +134,11 @@ Run `node test.mjs`, then `node package.mjs --site` to refresh the offline packa
 
 ---
 
+## 3-D ground, the port node and live calculation
+
+- **Relief.** Real sites are drawn as a cut block at vertical scale 1:1. Barcelona: the walls show sea water down to the seabed and the ground below; around the map, land and seabed from the EMODnet Digital Terrain Model (CC BY 4.0, about 115 m cells, so the coastline is coarse). The Moon: the map, the zones and the machines are draped on the LOLA elevation model. Rules are always evaluated in the site frame; the terrain is for reading the scene. `tools/relief.py` rebuilds `dist/relief.js`.
+- **Port node (Barcelona).** `dist/port-node.js` lists the infrastructure the trial depends on and the port rules that apply, each tied to a control-loop layer and to its source: the Barcelona Cable Landing Station (2Africa, Sant Adrià de Besòs, 7.6 km; position from PeeringDB, drawn as a bearing, never a guessed cable route), GNSS position fixes and the 5G telemetry radio (both marked assumed), the land-use rules for port public land and the ZAL, drone permits, the Machinery Regulation (from 20 January 2027), ISO 3691-4, the IMO MASS Code and the AI Act's critical-infrastructure obligations.
+- **Live calculation.** In the site view, each moment's verdict is shown term by term for the selected machine: c_i = ±sd_i(x) − r − d_i per rule, then BLOCK if c < 0, ESCALATE if c < band, else PASS, and the worst over i. A missing position shows UNKNOWN.
+- **The intent form for mathematicians.** Beside the form: F(x,y,z) = Σ w_k a_k(x) b_k(y) c_k(z) with Gaussian factors, the rank, the threshold τ, every term's weight, centre and width, and F evaluated under the cursor with its three largest terms. The axes are labelled with their 0 and 1.
+
 Linearity Sphere is a trading name of ÉTÉ SPATIAL LTD (Company No. 17556437).

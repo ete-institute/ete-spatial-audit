@@ -89,7 +89,7 @@ function surface({F, owner}, tau = TAU) {
 
 const COLORS = {ok: [0.80, 0.80, 0.83], finding: [0.86, 0.24, 0.24], missing: [0.95, 0.66, 0.0]}
 
-function mount(cv, {onPick} = {}) {
+function mount(cv, {onPick, onHover} = {}) {
   const T = window.THREE
   const renderer = new T.WebGLRenderer({canvas: cv, antialias: true, alpha: true})
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -101,13 +101,23 @@ function mount(cv, {onPick} = {}) {
   const axes = new T.Group(), lm = new T.LineBasicMaterial({color: 0x9a9aa3, transparent: true, opacity: 0.45})
   for (const d of [[1,0,0],[0,1,0],[0,0,1]]) axes.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(-0.5,-0.5,-0.5), new T.Vector3(-0.5+d[0], -0.5+d[1], -0.5+d[2])]), lm))
   group.add(axes)
-  let mesh = null, checks = [], gain = [], sel = -1, raf = 0, yaw = 0.7, tilt = 0.45, drag = null, anim = null, paused = false
+  const label = (text, at, px = 44) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), f = `${px}px ui-monospace, Menlo, monospace`
+    g.font = f; c.width = Math.ceil(g.measureText(text).width) + 12; c.height = Math.ceil(px * 1.4); g.font = f; g.fillStyle = '#55555c'; g.textBaseline = 'middle'; g.fillText(text, 6, c.height / 2)
+    const sp = new T.Sprite(new T.SpriteMaterial({map: new T.CanvasTexture(c), transparent: true, depthWrite: false}))
+    sp.scale.set(0.05 * c.width / c.height, 0.05, 1); sp.position.set(...at); axes.add(sp)
+  }
+  // grid coordinates LO..HI carry check coordinates 0..1 (see squeeze)
+  const g0 = LO - 0.5, g1 = HI - 0.5
+  label('x control', [0, -0.62, -0.5], 36); label('y concealment', [-0.62, 0, -0.5], 36); label('z geometry', [-0.62, -0.5, 0], 36)
+  for (const [v, t] of [[g0, '0'], [g1, '1']]) { label(t, [v, -0.55, -0.5], 36); label(t, [-0.56, v, -0.5], 36); label(t, [-0.5, -0.55, v], 36) }
+  let mesh = null, checks = [], gain = [], sel = -1, raf = 0, yaw = 0.7, tilt = 0.45, drag = null, anim = null, paused = false, lastFld = null
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
   function rebuild() {
     if (mesh) { group.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null }
     if (!checks.length) return
-    const fld = field(checks, gain), {pos} = surface(fld)
+    const fld = field(checks, gain), {pos} = surface(fld); lastFld = fld
     if (!pos.length) return
     const own = new Int16Array(pos.length / 3), mix = new Float32Array(pos.length)
     for (let n = 0; n < own.length; n++) {
@@ -154,6 +164,13 @@ function mount(cv, {onPick} = {}) {
 
   cv.addEventListener('pointerdown', (e) => { drag = {x: e.clientX, y: e.clientY, yaw, tilt, moved: false}; cv.setPointerCapture(e.pointerId); kick() })
   cv.addEventListener('pointermove', (e) => {
+    if (!drag && onHover && mesh && lastFld) {
+      const r = cv.getBoundingClientRect(), ray = new T.Raycaster()
+      ray.setFromCamera({x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1}, cam)
+      const hit = ray.intersectObject(mesh)[0]
+      if (hit) { const q = group.worldToLocal(hit.point.clone()), x = q.x + 0.5, y = q.y + 0.5, z = q.z + 0.5
+        onHover({x, y, z, terms: shares(lastFld.terms, x, y, z), peak: lastFld.peak, checks}) } else onHover(null)
+    }
     if (!drag) return
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true
@@ -202,21 +219,45 @@ function stage(cv, onPick) {
   gl.id = 'tshell'; gl.hidden = true
   gl.setAttribute('aria-label', 'Intent form: each check adds one tensor term. Drag to turn; select a part to inspect its check.')
   cv.after(gl)
-  let t = null, list = [], key = ''
+  let t = null, list = [], key = '', cur = []
+  // the mathematics beside the form: the field, its terms, and the field evaluated under the cursor
+  const math = document.createElement('div'); math.className = 'tmath'; math.hidden = true; cv.parentElement.appendChild(math)
+  const f2 = (v) => v.toFixed(2), f3 = (v) => v.toFixed(3)
+  const terms = () => cur.map((c, k) => { const t = termsOf([c])[0]; return {k: k + 1, c, w: t.w} })
+  function head(at) {
+    const rank = cur.filter((c) => (c.w ?? 1) !== 0).length
+    const rows = terms().map(({k, c, w}) => `<tr class="${c.status}"><td>${k}</td><td>${c.label || c.id}</td><td>${w > 0 ? '+' : ''}${f2(w)}</td><td>(${f2(c.x)}, ${f2(c.y)}, ${f2(c.z)})</td><td>(${f2(c.sx)}, ${f2(c.sy)}, ${f2(c.sz)})</td></tr>`).join('')
+    let hov = '<p class="tm-h">Point at the form to evaluate F there.</p>'
+    if (at) {
+      const sum = at.terms.reduce((a, b) => a + b, 0) / (at.peak || 1)
+      const top = at.terms.map((v, i) => [v / (at.peak || 1), i]).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).slice(0, 3)
+      hov = `<p class="tm-h">p = (${f2(sq(at.x))}, ${f2(sq(at.y))}, ${f2(sq(at.z))}) &nbsp; F(p)/max F = ${f3(sum)} ≈ τ = ${TAU}</p>
+        <p class="tm-h">${top.map(([v, i]) => `${v >= 0 ? '+' : '−'}${f3(Math.abs(v))} · ${at.checks[i].label || at.checks[i].id}`).join('<br>')}</p>`
+    }
+    math.innerHTML = `<p class="tm-f">F(x,y,z) = Σ<sub>k=1</sub><sup>K</sup> w<sub>k</sub> a<sub>k</sub>(x) b<sub>k</sub>(y) c<sub>k</sub>(z)</p>
+      <p class="tm-f">a<sub>k</sub>(x) = exp(−(x−μ<sub>k</sub>)² / 2σ<sub>k</sub>²), likewise b, c &nbsp; form: {F = τ·max F}</p>
+      <p>Rank K ≤ ${rank} (CP). w = +1 verified or flagged, −0.6 missing (a dent). Grid ${N}³, marching tetrahedra.</p>
+      ${hov}
+      <details><summary>Terms (μ, σ in check coordinates)</summary><table><tr><th>k</th><th>check</th><th>w</th><th>μ</th><th>σ</th></tr>${rows}</table></details>`
+  }
+  // inverse of squeeze: grid coordinate back to check coordinate 0..1
+  const sq = (g) => Math.max(0, Math.min(1, (g - LO) / (HI - LO)))
+  let raf2 = 0, pending = null
+  const hover = (at) => { pending = at; if (!raf2) raf2 = requestAnimationFrame(() => { raf2 = 0; head(pending) }) }
   return {
     set(l, shape, values, selection = null) {
       if (shape === 'topos' || typeof THREE === 'undefined') {
-        gl.hidden = true; cv.hidden = false; if (t) t.stop()
+        gl.hidden = true; cv.hidden = false; math.hidden = true; if (t) t.stop()
         if (old) old.set(l, shape, values, selection)
         return
       }
       if (old) old.stop()
-      cv.hidden = true; gl.hidden = false
-      if (!t) t = mount(gl, {onPick: (c) => { if (c) onPick(list.findIndex((x) => x.id === c.id)) }})
+      cv.hidden = true; gl.hidden = false; math.hidden = false
+      if (!t) t = mount(gl, {onPick: (c) => { if (c) onPick(list.findIndex((x) => x.id === c.id)) }, onHover: hover})
       list = l
       const k = l.map((c) => c.id + ':' + c.status).join('|')
       t.resume()
-      if (k !== key) { const first = !key; key = k; t.set(fromStudio(l)); if (first) t.assemble() }
+      if (k !== key) { const first = !key; key = k; cur = fromStudio(l); t.set(cur); head(null); if (first) t.assemble() }
       t.select(selection == null || !l[selection] ? null : l[selection].id)
     },
     restart() { if (t && !gl.hidden) t.assemble(); else if (old) old.restart() },

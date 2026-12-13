@@ -273,6 +273,15 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 /* map read-out: scale bar, north arrow, coordinates in the site's system, attribution */
 .maphud{position:fixed;left:332px;bottom:150px;z-index:3;display:flex;gap:12px;align-items:center;max-width:min(520px,calc(100vw - 780px));padding:8px 12px;border-radius:12px;font:11px/1.45 var(--sans);color:#141418;pointer-events:none}
 .maphud .mono{font-family:ui-monospace,Menlo,monospace;font-size:10.5px}
+.calc{position:fixed;left:332px;top:132px;z-index:3;width:min(460px,calc(100vw - 790px));padding:10px 12px;border-radius:12px;font:11px/1.45 var(--sans);color:#141418;pointer-events:none}
+.calc b{display:block;font:600 11px ui-monospace,Menlo,monospace}
+.calc p{margin:4px 0;color:#55555c}.calc .f{font:10.5px ui-monospace,Menlo,monospace;color:#141418}
+.calc table{border-collapse:collapse;width:100%;font:10.5px ui-monospace,Menlo,monospace;margin:4px 0}
+.calc th{text-align:left;color:#6f6f77;font-weight:400;border-bottom:1px solid rgba(20,20,24,.12);padding:2px 4px}
+.calc td{padding:2px 4px;border-bottom:1px solid rgba(20,20,24,.06);white-space:nowrap}
+.calc td:first-child{white-space:normal;max-width:130px}
+.calc tr.b td{color:#b03224}.calc tr.e td{color:#7a3fb0}
+@media (max-width:900px){.calc{position:static;width:auto;margin:6px 10px}}
 .maphud .mh-n{flex:none;transform-origin:50% 60%}
 .maphud .mh-b{flex:none;display:flex;flex-direction:column;gap:3px;font:10px ui-monospace,Menlo,monospace}
 .maphud .mh-bar{height:6px;border:1.5px solid #141418;border-top:0;background:linear-gradient(90deg,#141418 50%,#fff 50%)}
@@ -329,6 +338,14 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 #assembly{position:absolute;inset:89px 425px 102px 333px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:6px;z-index:3}
 #assembly[hidden],.vsw [hidden],#proofBtn[hidden]{display:none}
 #stage #ishell,#stage #tshell{min-height:0;min-width:0;object-fit:contain;touch-action:none}
+.tmath{position:absolute;left:0;top:34px;width:min(300px,34%);max-height:calc(100% - 80px);overflow:auto;font:11px/1.45 var(--sans);color:#141418;background:rgba(255,255,255,.82);border:1px solid rgba(20,20,24,.08);border-radius:12px;padding:10px 12px;z-index:2}
+.tmath p{margin:3px 0;color:#55555c}.tmath .tm-f{font:11.5px "Times New Roman",Times,serif;color:#141418}
+.tmath .tm-h{font:10.5px ui-monospace,Menlo,monospace;color:#141418}
+.tmath summary{cursor:pointer;color:#6f6f77;margin-top:4px}
+.tmath table{border-collapse:collapse;font:10px ui-monospace,Menlo,monospace;margin-top:4px}
+.tmath th{text-align:left;color:#6f6f77;font-weight:400;padding:1px 4px}.tmath td{padding:1px 4px;white-space:nowrap}
+.tmath tr.finding td{color:#b03224}.tmath tr.missing td{color:#8a6100}
+@media (max-width:900px){.tmath{position:static;width:auto;max-height:none;margin:4px 0}}
 .as-heading,.as-foot,.as-key{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px}
 .as-heading .cap{color:var(--ash)}
 .as-foot{flex-direction:column}
@@ -355,6 +372,9 @@ textarea,.imp-in input,select{background:#fff;color:#141418;border-color:rgba(20
 #pane-safety .note{font-size:14px}
 .safety-list button{display:grid;width:100%;grid-template-columns:23px 1fr auto;align-items:center;gap:6px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:12px 5px;cursor:pointer;font-size:15px}
 .safety-list span,.safety-list small{font:10.5px var(--mono);color:var(--ash)}
+.safety-list .ly-n{font-weight:400;min-width:0}
+.safety-list small{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.port-node h3{font-size:13px;margin:14px 0 4px}.port-node li{margin:0 0 7px;font-size:12px}.port-node .lyr{font:10px var(--mono);color:var(--ash);margin-right:6px}.port-node a{color:inherit}.port-node .as{color:#7a5200}
 .safety-list button.current,.safety-list button:hover{background:#f0f0ef;border-radius:7px}
 .safety-list button:disabled{opacity:.55;cursor:default}
 ol.safety-list{list-style:none;margin:0;padding:0}
