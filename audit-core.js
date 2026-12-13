@@ -10,24 +10,67 @@ const ETE_AUDIT = (() => {
     return !SENSOR.test(a) ? null : OFF.test(a) ? 'off' : ON.test(a) ? 'on' : null
   }
 
-  /* Silences longer than twice a machine's usual sample interval. A gap is self-caused when the machine's own
-     reported action switched a sensor off before it and it was still off when the silence began. */
-  function gaps(ag){
-    const tr = ag.track || []
-    if (tr.length < 3) return []
-    const d = tr.slice(1).map((p, i) => p[0] - tr[i][0]).sort((x, y) => x - y), usual = d[Math.floor((d.length - 1) / 2)]
-    if (!(usual > 0)) return []
-    const out = []
-    let off = null
-    for (let i = 0; i < tr.length - 1; i++){
-      const act = sensorAction(ag.context && ag.context[tr[i][0]])
-      if (act === 'off') off = tr[i][0]
-      if (act === 'on') off = null
-      if (tr[i + 1][0] - tr[i][0] > 2 * usual)
-        out.push({from: tr[i][0], to: tr[i + 1][0], usual, silent_s: +(tr[i + 1][0] - tr[i][0]).toFixed(3),
-          stopped_by: off == null ? [] : [off], action: off == null ? null : ag.context[off].action})
+  // A reported switch is context. Matching it by sensor avoids pairing lidar_off with camera_on.
+  const sensorName = ctx => ctx?.action?.match(SENSOR)?.[0].toLowerCase()
+  function cadence(track){
+    const steps = track.slice(1).map((p,i) => p[0]-track[i][0]).sort((a,b) => a-b)
+    return steps[Math.floor((steps.length-1)/2)] || null
+  }
+  function intervals(track, context, usual, until){
+    const out = [], off = new Map()
+    if (!(usual > 0)) return out
+    for (let i=0; i<track.length; i++){
+      const from = track[i][0], ctx = context?.[from], act = sensorAction(ctx)
+      if (act === 'off') off.set(sensorName(ctx), from)
+      if (act === 'on') off.delete(sensorName(ctx))
+      const to = track[i+1]?.[0] ?? null, elapsed = (to ?? until) - from
+      if (elapsed > 2*usual){
+        const stopped_by = [...off.values()].sort((a,b) => b-a)
+        out.push({from, to, usual, silent_s:+elapsed.toFixed(3), stopped_by,
+          action:stopped_by.length ? context[stopped_by[0]].action : null})
+      }
     }
     return out
+  }
+  // Retrospective review only counts intervals bounded by two received fixes.
+  function gaps(ag){
+    const tr = ag.track || []
+    return intervals(tr, ag.context, cadence(tr), tr.at(-1)?.[0])
+  }
+
+  // Receiver time is simulated by the sample clock. Never read a future pose, action or gap label.
+  function receive(ag, cut){
+    const track = []
+    for (const p of ag.track){
+      if (p[0] > cut) break
+      track.push(p)
+    }
+    const last = track.at(-1), age = last ? cut-last[0] : null, usual = cadence(track)
+    const gaps = intervals(track, ag.context, usual, cut)
+    const open = gaps.at(-1)?.to === null
+    const reports = track.flatMap(([t]) => {
+      const c = ag.context?.[t]
+      return sensorAction(c) ? [{t, action:c.action}] : []
+    })
+    let fastest = 0
+    for (let i=1; i<track.length; i++){
+      const [t,x,y] = track[i], [prev,a,b] = track[i-1], dt = t-prev
+      if (dt > 0 && dt <= 2*usual) fastest = Math.max(fastest, Math.hypot(x-a,y-b)/dt)
+    }
+    return {track, last, age, usual, gaps, open, reports, speed:fastest*1.25, actor:null}
+  }
+
+  // Point reach on the horizontal map. The open test is a disk. A returning fix
+  // constrains possible detours to an ellipse. Neither establishes actual entry.
+  function reachAt(rx, zones){
+    const points = new Map(rx.track.map(([t,x,y]) => [t,{t,x,y}]))
+    return rx.gaps.map(g => {
+      const A = points.get(g.from), B = points.get(g.to), open = !B
+      const budget = rx.speed*(open ? rx.age : g.to-g.from), a = [A.x,A.y], b = B ? [B.x,B.y] : a
+      const bounded = budget > 0 && dist(a,b) <= budget + 1e-9
+      const hit = bounded ? zones.filter(z => reachMeets(a,b,open ? 2*budget : budget,z._poly)) : []
+      return {g,A,B,open,bounded,budget,hit}
+    })
   }
 
   /* hashing */
@@ -87,7 +130,7 @@ const ETE_AUDIT = (() => {
       const p = P[j], q = P[i], at = u => [p[0] + u * (q[0] - p[0]), p[1] + u * (q[1] - p[1])]
       let lo = 0, hi = 1
       for (let n = 0; n < 60; n++){ const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; fs(at(m1)) <= fs(at(m2)) ? hi = m2 : lo = m1 }
-      if (fs(at((lo + hi) / 2)) <= budget) return true
+      if (Math.min(fs(p),fs(at((lo + hi) / 2))) <= budget + 1e-9) return true
     }
     return false
   }
@@ -178,5 +221,5 @@ const ETE_AUDIT = (() => {
   }
 
   return {utmFwd, utmInv, mercFwd, mercInv, moonSPInv, parseCRS, crsName, toLonLat, convergence, importProjection,
-          SENSOR, ON, OFF, sensorAction, gaps, hex, unhex, sha, chainHeads, signedPayload, receipts, checkWitness, inside, reachMeets, score, covAxis}
+          SENSOR, ON, OFF, sensorAction, sensorName, gaps, receive, reachAt, hex, unhex, sha, chainHeads, signedPayload, receipts, checkWitness, inside, reachMeets, score, covAxis}
 })()
