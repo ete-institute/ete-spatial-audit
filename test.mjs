@@ -249,6 +249,8 @@ await vm.runInContext(`(async () => {
   // the same events one per line, and the CLI log-view shape, read the same
   assert.deepEqual(J(A.audit(A.parse(ev.map(e=>JSON.stringify({seq:e.seq,kind:e.kind,data:e.d})).join('\n'))).rows.map(r=>r.verdict)),J(res.rows.map(r=>r.verdict)))
   assert.deepEqual(J(A.audit(A.parse(JSON.stringify(ev.map(e=>({type:e.kind,ts:e.ts,data:e.d}))))).rows.map(r=>r.verdict)),J(res.rows.map(r=>r.verdict)))
+  // a file that is not a NOCA event log is refused, not read as one empty event
+  assert.throws(()=>A.parse('{"oops":1}'),/No NOCA events/); assert.throws(()=>A.parse('[]'),/No events/)
   // evidence verifies, keeps no shell text, and a changed verdict is caught
   const b=await A.bundle(res)
   assert.equal((await A.verify(b))[0],true)

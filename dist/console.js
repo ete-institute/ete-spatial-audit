@@ -356,4 +356,11 @@
   const start = SITES.find(s => s.id === h.get('site')) || SITES.find(s => s.id === 'port') || SITES[0]
   sp.value = start.id
   pick(structuredClone(start), h.has('time') ? +h.get('time') : null)
+  /* a link pasted into the same tab, or edited by hand */
+  addEventListener('hashchange', () => {
+    const q = new URLSearchParams(location.hash.slice(1)), s = SITES.find(x => x.id === q.get('site'))
+    if (!s) return
+    const t = q.has('time') ? +q.get('time') : null
+    if (s.id !== C.site.id){ sp.value = s.id; pick(structuredClone(s), t) } else if (t != null && Number.isFinite(t)) seek(Math.round(t / C.site.dt))
+  })
 })()

@@ -157,7 +157,7 @@ footer{border-top:1px solid var(--line2);padding-top:12px;font:11px/1.6 var(--mo
     try {
       const b = await ETE_AGENT.bundle(res)
       const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], {type: 'application/json'}))
-      const a = document.createElement('a'); a.href = url; a.download = 'ete-agent-evidence.json'; a.click(); URL.revokeObjectURL(url)
+      const a = document.createElement('a'); a.href = url; a.download = 'ete-agent-evidence.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000)
       msg('evMsg', 'Saved ' + b.records.length + ' records, head ' + b.head.slice(0, 12) + '…')
     } catch (e) { msg('evMsg', 'Not saved: ' + e.message, true) }
   }
