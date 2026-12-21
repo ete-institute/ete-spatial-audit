@@ -11,6 +11,7 @@ It runs in a browser. Nothing is installed, nothing is sent to a server, and eve
 | [Site safety monitor](https://ete-institute.github.io/ete-spatial-audit/) | A container terminal. Press **Next alarm**, then click a machine to read why it was stopped. |
 | [The 30-second gap](https://ete-institute.github.io/ete-spatial-audit/#site=mine-gap&time=53) | A haul truck goes silent. The dashed circle is everywhere it could have driven since its last position, and it reaches a keep-out zone. |
 | [Agent runs](https://ete-institute.github.io/ete-spatial-audit/agent-run.html#sample) | The same checks on a computer-use agent's log (NVIDIA NOCA), with a synthetic sample run. |
+| [Nuclear power in ports](https://ete-institute.github.io/ete-spatial-audit/nuclear-ports/) | Research map: reactor sites and their distance to ports, the fuel and component supply chain, financing models, port energy demand and the ÉTÈ market for nuclear-port sites. |
 | [3D research studio](https://ete-institute.github.io/ete-spatial-audit/studio.html) | Engineers' and researchers' view: 3D scenes, intent analysis, cryptography, safety layers. |
 
 Offline: open `dist/index.html` in a browser. There is no build step.
@@ -63,6 +64,7 @@ A key made in the browser only shows that a file is unchanged since it was signe
 | `dist/basemaps.js`, `relief.js`, `vendor/` | Bundled map imagery, terrain and three.js (built by `tools/`) |
 | `test.mjs` | Checks for the engine, evidence, import, intent and agent runs. No browser needed |
 | `package.mjs` | Builds a single-file offline copy and a ZIP |
+| `dist/nuclear-ports/` | Research page on nuclear power in ports; data licences in its `DATA-LICENSE.md` |
 | `docs/REFERENCE.md` | Everything in more detail |
 
 ## Check it yourself

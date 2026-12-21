@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuclear power in ports</title>
+<meta name="claude:search" content="A research page with an interactive world map of nuclear power plants and their distance to the nearest seaport, with current plans, financing models, the supply chain through ports, port energy demand and the effect of AI automation. Set in a serif, ink-on-white style with numbered sections, a distance slider, region buttons and a market calculator. Also known as a nuclear ports GIS map or a nuclear energy market study.">
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#ffffff,#141313);--ink:light-dark(#231f20,#ecebe8);--red:light-dark(#c4342d,#ee6a62);--grey:light-dark(#5b5758,#a9a6a3);--soft:light-dark(#b9b6b4,#5a5756);--land:light-dark(#f1f0ee,#1f1e1d);--serif:"Times New Roman",Times,"Liberation Serif",serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.45 var(--serif);overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 80px}
+a{color:inherit;text-underline-offset:2px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:start;margin-bottom:26px}
+.brand{font-size:13px;font-weight:bold;margin-bottom:12px}
+.scale{font-size:15px;margin:0;max-width:62ch}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:20px 0 0;text-align:right}
+.lead{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0 0 26px;padding:16px 0;border-top:1px solid var(--ink);border-bottom:2px dotted var(--soft)}
+.lead b{display:block;font-size:34px;line-height:1.05;font-weight:normal}
+.lead span{font-size:15px;color:var(--grey)}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;font-size:15px;padding:8px 0;margin-bottom:18px}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--paper);z-index:3}}
+section{display:grid;grid-template-columns:44px minmax(0,1fr);gap:18px;margin:0 0 56px}
+.vh{writing-mode:vertical-rl;transform:rotate(180deg);justify-self:center;font-size:21px;color:var(--grey);white-space:nowrap}
+h2{font-size:26px;font-weight:bold;line-height:1.15;margin:0 0 10px}
+h3{font-size:19px;margin:22px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.term{text-decoration:underline;text-underline-offset:3px}
+.red{color:var(--red)}
+.small{font-size:14px;color:var(--grey)}
+.eq{font-size:19px;margin:10px 0 14px}
+ol.num{list-style:none;padding:0;margin:0 0 12px;counter-reset:n;max-width:80ch}
+ol.num>li{counter-increment:n;margin:0 0 8px}
+ol.num>li::before{content:"(" counter(n,decimal-leading-zero) ") "}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:normal;color:var(--grey);border-bottom:1px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px dotted var(--soft);padding:7px 8px 7px 0;vertical-align:top}
+td.r,th.r{text-align:right}
+.scroll{overflow-x:auto}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:0 0 10px;font-size:15px}
+button{font:15px var(--serif);color:var(--ink);background:var(--paper);border:1px solid var(--ink);padding:8px 12px;min-height:40px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+input{accent-color:var(--ink)}input[type=range]{width:180px}
+input[type=number]{font:16px var(--serif);width:6.5em;padding:6px;border:1px solid var(--ink);background:var(--paper);color:var(--ink)}
+label{display:inline-flex;gap:6px;align-items:center}
+.mapwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+#map{width:100%;height:min(62vh,560px);display:block;border:1px solid var(--ink);background:var(--paper);touch-action:none;cursor:grab}
+#land{fill:var(--land);stroke:var(--soft);vector-effect:non-scaling-stroke;stroke-width:.6}
+.panel{font-size:15px;border-left:2px dotted var(--soft);padding-left:14px}
+.panel h3{margin-top:0}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--grey);margin-top:8px}
+.key svg{vertical-align:middle}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 22px;margin:10px 0 14px}
+.calc label{display:grid;gap:4px;font-size:15px}
+.out{font-size:30px;line-height:1.1}
+.bars div{display:grid;grid-template-columns:150px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:15px;margin:5px 0}
+.bars i{display:block;height:14px;background:var(--ink)}
+.bars i.lo{background:transparent;border:1px solid var(--ink)}
+hr{border:0;border-top:2px dotted var(--soft);margin:30px 0}
+.credit{font-size:12px;color:var(--grey)}
+@media(max-width:860px){.mapwrap{grid-template-columns:1fr}.panel{border-left:0;border-top:2px dotted var(--soft);padding:12px 0 0}.lead{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){section{grid-template-columns:1fr}.vh{display:none}.head{grid-template-columns:1fr}h1{text-align:left}.bars div{grid-template-columns:100px minmax(0,1fr) 90px}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<header class="head">
+  <div>
+    <div class="brand">ÉTÈ Spatial</div>
+    <p class="scale">1:10,000: nuclear power at ports: where it is, who pays for it, what it feeds.<br>
+    1:100: measures every reactor site's distance to its nearest port, then follows the money, the fuel and the load through the port to the machines that use it.</p>
+  </div>
+  <h1>Nuclear power in ports</h1>
+</header>
+
+<div class="lead" id="lead">
+  <div><b id="l1">…</b><span>operating sites within <span class="t">25</span> km of a port</span></div>
+  <div><b id="l2">…</b><span>of operating capacity at those sites</span></div>
+  <div><b>6–13 TWh</b><span>EU shore power a year from 2030, when ships must plug in at berth</span></div>
+  <div><b>415 → 945 TWh</b><span>world data-centre use, 2024 to 2030 (IEA base case)</span></div>
+</div>
+<p>The finding: a nuclear plant next to a port is common, not rare, and the port is becoming its customer as well as its delivery route. Ships plugging in at berth, electric terminals and data centres add round-the-clock load. That load fits firm nuclear output and is already priced above the market in hyperscaler contracts. In these places autonomous machines work near radiological and port rules at once, which is where ÉTÈ's checks and signed records apply. Section 7 turns this into a revenue range from our own pricing.</p>
+
+<nav class="scroll" aria-label="Sections"><a href="#s1">(1) Map</a><a href="#s2">(2) Plans</a><a href="#s3">(3) Investment</a><a href="#s4">(4) Supply chain</a><a href="#s5">(5) Port load</a><a href="#s6">(6) Automation</a><a href="#s7">(7) ÉTÈ market</a><a href="#s8">(8) Sources</a></nav>
+
+<section id="s1">
+  <div class="vh">(1) Map</div>
+  <div>
+    <h2>One in five operating reactor sites is within 25 km of a port, and the fuel and parts arrive by sea</h2>
+    <p>Each dot is a reactor site, sized by its capacity. A dotted line joins it to its nearest port when that port is within the distance you set. The other layers follow the chain behind the reactors: uranium mines, conversion, enrichment, fuel fabrication and reprocessing; heavy forgings; the ports and sea routes that carry fuel, components and spent fuel; port energy loads; and the ports in ÉTÈ's pipeline. Click anything for its details; zoom in for labels.</p>
+    <div class="ctl">
+      <span id="regions"></span>
+    </div>
+    <div class="ctl">
+      <label for="km">Port within <input type="range" id="km" min="2" max="60" step="1" value="25"> <b id="kmv">25 km</b></label>
+      <label><input type="checkbox" id="sOp" checked> operating</label>
+      <label><input type="checkbox" id="sUc" checked> under construction</label>
+      <label><input type="checkbox" id="sCl"> closed</label>
+    </div>
+    <div class="ctl" id="layers" aria-label="Map layers"><span class="small">Layers:</span></div>
+    <div class="mapwrap">
+      <div>
+        <svg id="map" role="img" aria-label="World map of nuclear reactor sites and nearby ports"><g id="lg"><path id="land"/></g><g id="routes"></g><g id="lines"></g><g id="fac"></g><g id="dots"></g><g id="proj"></g><g id="labs"></g></svg>
+        <div class="key">
+          <span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg> operating</span>
+          <span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> under construction</span>
+          <span><svg width="16" height="16"><circle cx="8" cy="8" r="4" fill="var(--soft)"/></svg> closed</span>
+          <span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg> plan in section 2</span>
+          <span><svg width="16" height="16"><rect x="4" y="4" width="8" height="8" fill="none" stroke="currentColor"/></svg> port</span>
+          <span><svg width="26" height="16"><line x1="1" y1="8" x2="25" y2="8" stroke="currentColor" stroke-dasharray="1.5 3"/></svg> distance to port</span>
+          <span id="facKey"></span>
+          <span><svg width="26" height="16"><line x1="1" y1="8" x2="25" y2="8" stroke="currentColor" stroke-dasharray="6 3"/></svg> supply route (schematic)</span>
+          <span><svg width="16" height="16"><rect x="3" y="3" width="10" height="10" fill="none" stroke="var(--red)" stroke-width="1.6"/></svg> ÉTÈ pipeline port (not a partner)</span>
+        </div>
+        <p class="small">Scroll or pinch to zoom, drag to pan. Reactor data: GeoNuclearData (IAEA PRIS / WNA), as of March 2024, with the sites in this study updated to December 2026. Ports: Natural Earth and UN/LOCODE port lists, about 2,700 ports, including some river ports. Distances are great-circle, R = 6,371 km. Supply-chain facilities are placed at town level from public descriptions; routes are schematic paths through the named ports, not traced shipping lanes.</p>
+      </div>
+      <aside class="panel" id="panel" aria-live="polite"><h3>Select a site</h3><p>Try Doel, inside the Port of Antwerp, or Gravelines, 2.5 km from Dunkirk.</p></aside>
+    </div>
+    <h3 id="tcap">Operating and building sites within 25 km of a port</h3>
+    <div class="scroll"><table class="stack" id="near"><thead><tr><th>Site</th><th>Country</th><th>Nearest port</th><th class="r">km</th><th class="r">Operating MW</th><th class="r">Building MW</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section id="s2">
+  <div class="vh">(2) Plans</div>
+  <div>
+    <h2>Plans now: new reactors at port sites, and ports studying their own</h2>
+    <p>Three kinds of plan: large reactors on existing coastal sites, small modular reactors (<span class="term">SMR</span>: a factory-built unit of 470 MW or less, shipped in modules) placed next to industry, and floating plants moored in a port.</p>
+    <div class="scroll"><table class="stack" id="plans"><thead><tr><th>Where</th><th>What</th><th>Status, December 2026</th><th>Port link</th></tr></thead><tbody></tbody></table></div>
+    <p class="small">Dates conflict between sources for several items; the table keeps the most recent primary or trade source and flags the rest as reported.</p>
+  </div>
+</section>
+
+<section id="s3">
+  <div class="vh">(3) Investment</div>
+  <div>
+    <h2>Who pays: the financing model decides who carries the construction risk</h2>
+    <p>A reactor costs most before it earns anything, so the cost of capital sets the price of its power. Every model below answers one question: who pays if construction runs late.</p>
+    <div class="scroll"><table class="stack" id="fin"><thead><tr><th>Model</th><th>Example at a port site</th><th>How it pays back</th><th>Who carries the construction risk</th></tr></thead><tbody></tbody></table></div>
+    <h3>Price ladder, $ per MWh</h3>
+    <div class="bars" id="price"></div>
+    <p class="small">Hollow bars are estimates from analysts or aggregators, not disclosed contract prices. Sterling converted at 1.27 $/£ for comparison only.</p>
+    <p class="eq">price ≈ (capital cost × capital recovery factor) ÷ annual output + running cost, where capital recovery factor = r(1+r)<sup>n</sup> ÷ ((1+r)<sup>n</sup> − 1)</p>
+    <p>At a 60-year life, moving r from 9% to 4% roughly halves the capital part of the price. That is the whole argument for RAB, state loans and Mankala: they lower r by moving risk to consumers, the state or the off-takers.</p>
+  </div>
+</section>
+
+<section id="s4">
+  <div class="vh">(4) Supply chain</div>
+  <div>
+    <h2>The port carries the fuel, the heavy parts and the spent fuel</h2>
+    <ol class="num">
+      <li><span class="term">fuel</span>: uranium long-term price $96.50/lb (Cameco, end of August 2026), spot about $90. Rosatom holds an estimated 40–46% of world enrichment capacity; the UK banned Russian imports from May 2026 and the US ban applies after 2028. HALEU for advanced reactors is scarce: Centrus' $900M DOE order at Piketon targets new capacity in 2029; Urenco signed the first multi-year commercial HALEU contract in May 2026.</li>
+      <li><span class="term">heavy components and modules</span>: reactor vessels, steam generators and SMR modules travel by sea and barge to a jetty or a port near the site. A 2026 Rotterdam study found 92 companies in or near the port relevant to the SMR supply chain and sees the port as an entry point for modules going inland.</li>
+      <li><span class="term">construction logistics</span>: large builds run their own marine terminals (Hinkley Point C's temporary jetty, Lubiatowo's planned offloading structure), each under port and maritime rules during the build.</li>
+      <li><span class="term">spent fuel and waste</span>: sea transport in purpose-built ships; the Pacific Grebe carries casks into Cherbourg for La Hague, and a new 150-tonne flask was fit-tested there in 2026.</li>
+      <li><span class="term">floating and marine nuclear</span>: Akademik Lomonosov has powered Pevek port since 2019. Bluecore leased space at the Port of Long Beach for a 10 MWe floating plant in 2026 and is in NRC pre-application. The IMO is revising its 1981 nuclear merchant ship code, targeting 2030.</li>
+      <li class="red"><span class="term">constraint</span>: each step crosses a different rulebook: nuclear transport (IAEA SSR-6), port bylaws, maritime law, export control. No single party sees all of them, and every handover is a point where a record can be disputed.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="s5">
+  <div class="vh">(5) Port load</div>
+  <div>
+    <h2>Who uses the power: ships at berth, electric terminals, data centres and heavy industry</h2>
+    <ol class="num">
+      <li><span class="term">shore power</span>: under AFIR, ships in scope must plug in at berth in covered EU ports from 2030. Estimates of EU demand: 6–13 TWh a year. Grid connection queues were reported in at least 16 member states in 2025.</li>
+      <li><span class="term">electric terminals</span>: 10–40 kWh per TEU handled, depending on what is counted (ECT Delta, Koper, Los Angeles planning figures). A terminal of 1M TEU a year needs 10–40 GWh, an average 1.1–4.6 MW.</li>
+      <li><span class="term">port growth</span>: Bilbao has a 30 MW substation today and expects 175 MW by 2030 for shore power, wind manufacturing, e-fuels, truck charging and electric cargo handling.</li>
+      <li><span class="term">data centres</span>: 415 TWh worldwide in 2024, about 945 TWh by 2030 (IEA base case). Ports offer cooling water, fibre landings and land zoned for industry.</li>
+      <li><span class="term">industrial heat</span>: the Hartlepool Xe-100 plan supplies high-temperature heat to Teesside's chemical and steel plants as well as power.</li>
+    </ol>
+    <h3>How much one plant covers</h3>
+    <p class="eq">annual output E = P × 8,760 h × CF</p>
+    <div class="calc">
+      <label>Plant power P, MW <input type="number" id="pP" value="960" min="1" step="10"></label>
+      <label>Capacity factor CF, % <input type="number" id="pCF" value="90" min="1" max="100"></label>
+      <label>Price, $ per MWh <input type="number" id="pPr" value="100" min="1"></label>
+    </div>
+    <p class="out" id="pOut">…</p>
+    <p class="small" id="pCmp"></p>
+  </div>
+</section>
+
+<section id="s6">
+  <div class="vh">(6) Automation</div>
+  <div>
+    <h2>AI automation changes the shape of the load, the price of firm power and the terms of insurance</h2>
+    <ol class="num">
+      <li><span class="term">load shape</span>: automated terminals, robot fleets and inference run around the clock. A flat 24-hour load matches a reactor's flat output better than it matches wind or sun, so ports with automation are natural off-takers for nuclear.</li>
+      <li><span class="term">price of firm power</span>: buyers who need 24/7 supply pay a premium. Analysts estimate Meta's Clinton deal at about $70/MWh, some $20 above the plant's market income; restart and new-build deals sit near $100/MWh or more. 13 hyperscaler nuclear deals covered 9.8 GW by May 2026 (tracker estimate).</li>
+      <li><span class="term">machine economy</span>: when machines meter, schedule and buy their own power (a crane drawing at off-peak, a robot charging when a berth is idle), every kWh and every action becomes a machine record. We found no port that settles energy machine to machine today; this is a direction, not a market yet.</li>
+      <li><span class="term">risk and insurance</span>: standard liability policies began excluding AI in January 2026, and specialist AI cover at Lloyd's reportedly excludes deployments without audit telemetry (our 17 December research). Near a reactor the bar is higher: a drone or vessel near the intake or the fuel route must show it kept its distance.</li>
+      <li class="red"><span class="term">safeguard</span>: robots at nuclear port sites work outside safety-classified systems (inspection, security, logistics, decommissioning), each with a dose budget and keep-out zones. ÉTÈ checks every move against both the port's rules and the site's radiological limits and signs the record.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="s7">
+  <div class="vh">(7) ÉTÈ market</div>
+  <div>
+    <h2>The nuclear-port segment, from our own pricing</h2>
+    <p>Our earlier research sizes the terminal beachhead at €2.7–7.7M a year (77 automated terminals × €35–100k) and ports plus mines at €22–47M; the investor answers put European ports and mines at about €67M. The nuclear-port sites are a further segment on top of these: each has a site owner who carries both port and nuclear liability, and several machine operators. Set the distance on the map; the count follows.</p>
+    <p class="eq">revenue = sites × (site licence + operators per site × price per operator)</p>
+    <div class="calc">
+      <label>Sites (operating and building, within <span class="t">25</span> km) <input type="number" id="cS" value="0" min="0"></label>
+      <label>Site licence, € a year <input type="number" id="cL" value="60000" min="0" step="5000"></label>
+      <label>Operators per site <input type="number" id="cN" value="3" min="0"></label>
+      <label>Price per operator, € a year <input type="number" id="cO" value="45000" min="0" step="5000"></label>
+    </div>
+    <p class="out" id="cOut">…</p>
+    <p class="small">Inputs come from our pricing: site licence €35–100k a year (pre-seed deck, pricing study pending) and €30–60k per operator including reports (agreed 21 December 2026, paid pilots only). Operators per site is an assumption to test in pilots. The figure counts only port-adjacent reactor sites, not every nuclear site.</p>
+    <h3>Where to start</h3>
+    <ol class="num">
+      <li><span class="term">Tarragona</span>: Vandellòs II and Ascó sit 34–56 km from the Port of Tarragona, the nearest nuclear-port pair to our Barcelona testbed; Spain plans to close them between 2030 and 2035, which brings decommissioning logistics through the port.</li>
+      <li><span class="term">Antwerp and Dunkirk</span>: Doel 4 runs to 2035 inside the Port of Antwerp; Gravelines is 2.5 km from Dunkirk with new EPR2 units reported.</li>
+      <li><span class="term">Teesside</span>: Hartlepool next to Teesport, with the Xe-100 plan for power and industrial heat.</li>
+      <li><span class="term">Rotterdam</span>: already in our pipeline; its SMR supply-chain study makes it the module gateway.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="s8">
+  <div class="vh">(8) Sources</div>
+  <div>
+    <h2>Sources and limits</h2>
+    <p>First-round desk research on 21 December 2026, building on ÉTÈ's market slide, the investor answers and the 17 December Notion research on supply chains, insurance and finance. Most web sources were read from search summaries; check the primary documents before citing a figure externally.</p>
+    <ol class="num small" id="src"></ol>
+    <p class="small">Limits: reactor statuses outside the sites named in sections 1–2 are as of March 2024. Nearest port means nearest listed port, which can be a river port. Distances are straight lines, not routes. Price figures for hyperscaler deals are analyst estimates. The machine-economy point in section 6 has no source and is stated as a direction.</p>
+    <hr>
+    <p class="credit">ÉTÈ Spatial · diagram language after Yuliya Gaydamachenko · data: GeoNuclearData (ODbL), Natural Earth (public domain), sea-ports (MIT).</p>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const NS = 'http://www.w3.org/2000/svg'
+const fmt = n => Math.round(n).toLocaleString('en-GB')
+
+
+/* supply chain and other layers. Locations are approximate (town level) and from public facility descriptions;
+   routes are schematic sea and land paths through named ports, not traced shipping lanes. */
+const FT = {
+  mine: {name: 'uranium mine', layer: 'fuel'}, conv: {name: 'conversion', layer: 'fuel'}, enr: {name: 'enrichment', layer: 'fuel'},
+  fab: {name: 'fuel fabrication', layer: 'fuel'}, rep: {name: 'reprocessing', layer: 'fuel'}, forge: {name: 'heavy forgings', layer: 'heavy'},
+  xport: {name: 'export or cask port', layer: 'routes'}, load: {name: 'port energy load', layer: 'load'}, dc: {name: 'data-centre market at a port', layer: 'dc'}, ete: {name: 'ÉTÈ pipeline port', layer: 'ete'}}
+const FAC = [
+  ['mine', 'Cigar Lake and McArthur River', 58.0, -104.8, 'Cameco and Orano, Saskatchewan; the largest high-grade mines.'],
+  ['mine', 'Inkai and South Kazakhstan', 45.3, 67.4, 'Kazatomprom joint ventures; Kazakhstan produces about 40% of world uranium.'],
+  ['mine', 'Husab and Rössing', -22.5, 15.0, 'Namibia; concentrate leaves through Walvis Bay.'],
+  ['mine', 'Olympic Dam', -30.44, 136.89, 'BHP, South Australia; exported through Port Adelaide.'],
+  ['mine', 'Arlit', 18.74, 7.39, 'Niger; operations disrupted since 2023.'],
+  ['conv', 'Port Hope', 43.95, -78.29, 'Cameco conversion on Lake Ontario, fed from the Blind River refinery.'],
+  ['conv', 'Malvési, Narbonne', 43.21, 2.97, 'Orano: first step of conversion in France.'],
+  ['conv', 'Metropolis', 37.15, -88.73, 'ConverDyn, Illinois; the only US conversion plant.'],
+  ['enr', 'Tricastin (Georges Besse II)', 44.33, 4.73, 'Orano enrichment and conversion, Rhône valley.'],
+  ['enr', 'Almelo', 52.35, 6.66, 'Urenco, Netherlands.'],
+  ['enr', 'Gronau', 52.21, 7.02, 'Urenco, Germany.'],
+  ['enr', 'Capenhurst', 53.26, -2.95, 'Urenco, UK; near the Mersey ports.'],
+  ['enr', 'Eunice', 32.43, -103.08, 'Urenco USA, New Mexico; HALEU work under way.'],
+  ['enr', 'Piketon', 39.01, -83.0, 'Centrus, Ohio; $900M DOE HALEU order, new capacity targeted 2029.'],
+  ['enr', 'Novouralsk', 57.25, 60.08, 'Rosatom, the largest single enrichment plant; Rosatom holds an estimated 40–46% of world capacity.'],
+  ['enr', 'Zelenogorsk, Seversk and Angarsk', 56.6, 84.9, 'Rosatom enrichment in Siberia.'],
+  ['fab', 'Romans-sur-Isère', 45.04, 5.05, 'Framatome fuel assemblies.'],
+  ['fab', 'Lingen', 52.52, 7.32, 'Framatome (ANF), Germany.'],
+  ['fab', 'Springfields', 53.77, -2.80, 'Westinghouse, UK.'],
+  ['fab', 'Västerås', 59.61, 16.55, 'Westinghouse, Sweden; also supplies VVER fuel to replace Russian supply.'],
+  ['fab', 'Juzbado', 40.97, -5.88, 'Enusa, Spain; fuel for Spanish reactors.'],
+  ['fab', 'Columbia', 33.88, -80.95, 'Westinghouse, South Carolina.'],
+  ['fab', 'Elektrostal', 55.78, 38.46, 'TVEL (Rosatom).'],
+  ['rep', 'La Hague', 49.68, -1.88, 'Orano reprocessing; spent fuel arrives by sea through Cherbourg.'],
+  ['rep', 'Sellafield', 54.42, -3.50, 'Reprocessing ended 2022; storage and decommissioning. Ships served it through Barrow.'],
+  ['rep', 'Rokkasho', 40.96, 141.33, 'Japan; casks land at Mutsu-Ogawara port.'],
+  ['rep', 'Mayak', 55.7, 60.8, 'Rosatom, Urals.'],
+  ['forge', 'Japan Steel Works, Muroran', 42.33, 140.97, 'Large reactor vessel forgings, shipped from Muroran port.'],
+  ['forge', 'Doosan Enerbility, Changwon', 35.2, 128.6, 'Reactor vessels and steam generators for APR-1400 (Barakah) and AP1000; ships from Masan.'],
+  ['forge', 'Le Creusot', 46.8, 4.42, 'Framatome forgings for EPR.'],
+  ['forge', 'Sheffield Forgemasters', 53.4, -1.43, 'UK forgings; state-owned since 2021.'],
+  ['forge', 'Škoda JS, Plzeň', 49.74, 13.37, 'Reactor components, Czechia.'],
+  ['xport', 'Walvis Bay', -22.95, 14.5, 'Namibian uranium concentrate export port.'],
+  ['xport', 'Port Adelaide', -34.85, 138.5, 'Australian uranium export port.'],
+  ['xport', 'Aktau and Baku', 43.65, 51.17, 'Trans-Caspian route for Kazakh uranium avoiding Russia.'],
+  ['xport', 'Cherbourg', 49.65, -1.62, 'Spent-fuel casks for La Hague; Pacific Grebe calls; 150-tonne flask fit-tested 2026.'],
+  ['xport', 'Mutsu-Ogawara', 41.0, 141.38, 'Cask port for Rokkasho.'],
+  ['load', 'Bilbao', 43.35, -3.04, '30 MW substation today; 175 MW expected by 2030 (shore power, wind manufacturing, e-fuels, truck charging, electric cargo handling).'],
+  ['load', 'Singapore', 1.26, 103.8, 'Shore power about 48 GWh a year by 2035 if all container ships connect.'],
+  ['load', 'Rotterdam (ECT Delta)', 51.95, 4.05, 'About 45 GWh a year for 4.26M TEU (about 10 kWh per TEU, 2011 figure).'],
+  ['load', 'Koper', 45.55, 13.73, '49.8 falling to 42.9 kWh per TEU, 2015–2018, all terminal energy.'],
+  ['load', 'Los Angeles', 33.74, -118.27, 'Planning estimate: 13–16 GWh a year for a 1M TEU terminal; 30–40 GWh for larger ones.'],
+  ['dc', 'Marseille', 43.33, 5.35, 'Subsea cable landing and data-centre hub on the port.'],
+  ['dc', 'Amsterdam', 52.38, 4.9, 'Major European data-centre market near the North Sea ports.'],
+  ['dc', 'Dublin', 53.35, -6.22, 'Major data-centre market; grid limits on new connections.'],
+  ['dc', 'Singapore', 1.30, 103.85, 'Asia data-centre hub at the port; moratorium on new sites eased 2022.'],
+  ['ete', 'Barcelona', 41.35, 2.17, 'NODE vessel testbed (letter of intent); port not yet approached.'],
+  ['ete', 'Tallinn', 59.45, 24.76, 'Introductions offered; not a partner.'],
+  ['ete', 'Gdańsk and Gdynia', 54.4, 18.66, 'Polish port via a maritime university; near Lubiatowo-Kopalino.'],
+  ['ete', 'Rotterdam', 51.9, 4.3, 'Pipeline contacts; SMR supply-chain study.'],
+  ['ete', 'Miami', 25.77, -80.17, 'Second market in the deck; Turkey Point 41 km.'],
+]
+const ROUTES = [
+  ['Namibian concentrate to European conversion', 'fuel', [[-22.5, 15.0], [-22.95, 14.5], [-8, 6], [12, -20], [33, -12], [36, -6], [37.5, 0], [43.3, 3.6], [43.21, 2.97]]],
+  ['Kazakh uranium, Trans-Caspian route', 'fuel', [[45.3, 67.4], [43.65, 51.17], [40.4, 49.9], [42.15, 41.67], [41.5, 34], [41.1, 29.0], [39.5, 26], [36, 22], [36.8, 14], [38, 8]]],
+  ['Australian concentrate to North America and Europe', 'fuel', [[-30.44, 136.89], [-34.85, 138.5], [-40, 120], [-38, 60], [-36, 20], [-10, 2], [20, -22], [40, -14], [48.5, -6]]],
+  ['Saskatchewan to Port Hope', 'fuel', [[58.0, -104.8], [51, -95], [46.19, -82.96], [43.95, -78.29]]],
+  ['Spent fuel: Cherbourg to La Hague', 'routes', [[49.65, -1.62], [49.68, -1.88]]],
+  ['Spent fuel: Australia to Cherbourg (Pacific Grebe, 2025)', 'routes', [[-34.0, 151.2], [-40, 140], [-40, 110], [-38, 60], [-36, 20], [-10, 2], [20, -22], [40, -14], [48.5, -5], [49.65, -1.62]]],
+  ['Heavy components: Korea to Barakah', 'heavy', [[35.2, 128.6], [34.9, 128.6], [22, 119], [6, 106], [1.3, 104], [6, 80], [12, 60], [25.5, 57], [24.2, 52.2]]],
+  ['Heavy components: Muroran to Europe', 'heavy', [[42.33, 140.97], [35, 141], [22, 119], [6, 106], [1.3, 104], [6, 80], [12, 52], [28, 33.5], [31.3, 32.3], [36, 15], [37, 0], [36, -6], [44, -10], [48.5, -5]]],
+  ['SMR modules: Rotterdam inland by Rhine', 'heavy', [[51.95, 4.05], [51.85, 6.1], [50.9, 6.95], [50.0, 8.2]]],
+]
+const LAYERS = [['react', 'reactors', true], ['plans', 'plans', true], ['fuel', 'fuel cycle', true], ['heavy', 'heavy components', true], ['routes', 'spent fuel and export ports', true], ['load', 'port energy load', true], ['dc', 'data centres at ports', false], ['ete', 'ÉTÈ pipeline', true]]
+const ON = Object.fromEntries(LAYERS.map(([k, , v]) => [k, v]))
+$('layers').insertAdjacentHTML('beforeend', LAYERS.map(([k, n]) => `<label><input type="checkbox" data-l="${k}" ${ON[k] ? 'checked' : ''}> ${esc(n)}</label>`).join(''))
+$('layers').addEventListener('change', e => { const k = e.target.dataset.l; if (k){ ON[k] = e.target.checked; draw() } })
+/* one shape per facility type: entities drawn as plain ink marks */
+function mark(t, x, y, r, u){
+  const sw = `stroke="currentColor" stroke-width="${1.3 * u}"`
+  if (t === 'mine') return `<path d="M${x} ${y - r}L${x + r} ${y + r * .8}L${x - r} ${y + r * .8}Z" fill="var(--paper)" ${sw}/>`
+  if (t === 'conv') return `<path d="M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z" fill="var(--paper)" ${sw}/>`
+  if (t === 'enr') return `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--paper)" ${sw}/><circle cx="${x}" cy="${y}" r="${r * .45}" fill="currentColor"/>`
+  if (t === 'fab') return `<rect x="${x - r * .8}" y="${y - r * .8}" width="${r * 1.6}" height="${r * 1.6}" fill="currentColor"/>`
+  if (t === 'rep') return `<rect x="${x - r * .8}" y="${y - r * .8}" width="${r * 1.6}" height="${r * 1.6}" fill="var(--paper)" ${sw}/><path d="M${x - r * .8} ${y - r * .8}L${x + r * .8} ${y + r * .8}M${x + r * .8} ${y - r * .8}L${x - r * .8} ${y + r * .8}" ${sw}/>`
+  if (t === 'forge') return `<path d="M${x - r} ${y - r * .8}L${x + r} ${y - r * .8}L${x} ${y + r}Z" fill="currentColor"/>`
+  if (t === 'xport') return `<rect x="${x - r * .6}" y="${y - r * .6}" width="${r * 1.2}" height="${r * 1.2}" fill="var(--paper)" ${sw}/><circle cx="${x}" cy="${y}" r="${r * .25}" fill="currentColor"/>`
+  if (t === 'load') return `<rect x="${x - r * .7}" y="${y - r}" width="${r * 1.4}" height="${r * 2}" fill="var(--paper)" ${sw}/><rect x="${x - r * .7}" y="${y}" width="${r * 1.4}" height="${r}" fill="currentColor"/>`
+  if (t === 'dc') return `<rect x="${x - r}" y="${y - r * .6}" width="${r * 2}" height="${r * 1.2}" fill="var(--paper)" ${sw}/><path d="M${x - r} ${y}L${x + r} ${y}" ${sw}/>`
+  if (t === 'ete') return `<rect x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}" fill="none" stroke="var(--red)" stroke-width="${2 * u}"/>`
+  return ''
+}
+$('facKey').innerHTML = ['mine', 'conv', 'enr', 'fab', 'rep', 'forge', 'xport', 'load', 'dc'].map(t => `<span style="margin-right:14px"><svg width="16" height="16" style="color:inherit">${mark(t, 8, 8, 6, 1)}</svg> ${esc(FT[t].name)}</span>`).join('')
+
+const PLANS = [
+  {at:'Hartlepool, UK', lat:54.635, lon:-1.18, what:'Up to 12 X-energy Xe-100 units, 960 MWe, power and high-temperature heat (Centrica, X-energy)', st:'Joint development agreement; preferred first site of a planned 6 GWe UK fleet', port:'Next to Teesport', src:3},
+  {at:'Wylfa, Anglesey, UK', lat:53.416, lon:-4.483, what:'Three Rolls-Royce SMRs, 470 MWe each (about 1.4 GWe); site could take up to eight', st:'Firm contract with Great British Energy – Nuclear, April 2026; £599M National Wealth Fund loan; design assessment due December 2026', port:'Holyhead port about 25 km', src:4},
+  {at:'Sizewell C, UK', lat:52.215, lon:1.62, what:'Two EPRs, 3.2 GW', st:'Financed under the regulated asset base model; financial close reached', port:'Marine offloading for construction', src:5},
+  {at:'Hinkley Point C, UK', lat:51.209, lon:-3.13, what:'Two EPRs, 3.26 GW', st:'Cost £35bn (2015 prices); unit 1 expected 2030', port:'Temporary jetty; Bridgwater 13 km', src:6},
+  {at:'Gravelines and Penly, France', lat:51.015, lon:2.135, what:'Six EPR2 reactors in pairs at Penly, Gravelines and Bugey', st:'Final investment approval reported 10 December 2026 (one source; confirm with EDF)', port:'Gravelines 2.5 km from Dunkirk; Penly 11 km from Dieppe', src:9},
+  {at:'Doel, Port of Antwerp, Belgium', lat:51.325, lon:4.259, what:'Doel 4 life extension to 2035', st:'Restart and 50/50 state–Engie ownership; state takeover talks to June 2027', port:'Inside the port; Antwerp port area is one of 8 Flemish SMR candidate regions', src:10},
+  {at:'Lubiatowo-Kopalino, Poland', lat:54.81, lon:17.80, what:'Three AP1000 units, 3.75 GW, about €42bn', st:'EU state aid approved December 2025 (state equity, loan guarantees, 40-year CfD, 70% sold on open markets); construction permit applied for 31 March 2026', port:'Gdynia and Gdańsk about 60–70 km; own offloading structure planned', src:11},
+  {at:'Kunda or Aa, Estonia', lat:59.52, lon:26.53, what:'Two GE Hitachi BWRX-300, 600 MW (Fermi Energia)', st:'Site pre-selection to 2027; permit application 2029; first unit second half of 2035', port:'Kunda has a cement-industry port', src:12},
+  {at:'Port of Rotterdam, Netherlands', lat:51.95, lon:4.05, what:'SMR supply-chain role: module entry point and heavy-lift logistics', st:'Preliminary study by Tractebel and Technopolis, October 2026; 92 relevant companies', port:'The port itself', src:7},
+  {at:'Port of Long Beach, USA', lat:33.754, lon:-118.216, what:'Bluecore 10 MWe floating nuclear plant for port power', st:'Lease July 2026; NRC pre-application; ABS approval in principle June 2026', port:'The port itself; first US port MoC with MARAD on nuclear ships', src:13},
+  {at:'Port of Corpus Christi, USA', lat:27.81, lon:-97.40, what:'Study of a floating nuclear plant at the port and of receiving nuclear-powered ships', st:'MARAD memorandum August 2026; study under way', port:'The port itself', src:13},
+  {at:'Tarragona, Spain', lat:40.95, lon:0.866, what:'Vandellòs II and Ascó I–II: closure and decommissioning', st:'Spain keeps 2035 phase-out; Almaraz extended to June 2030; 2019 plan closes Ascó I 2030, Ascó II 2032, Vandellòs II 2035', port:'Port of Tarragona 34–56 km', src:14},
+]
+const FIN = [
+  ['Contract for difference (CfD)', 'Hinkley Point C (UK)', 'Fixed strike price for 35 years once generating; about £127/MWh in 2026 money', 'Developer (EDF) until it generates'],
+  ['Regulated asset base (RAB)', 'Sizewell C (UK)', 'Regulated revenue from consumers during construction and operation', 'Shared with consumers; government estimates £30bn saved in finance costs'],
+  ['State equity, guarantees and CfD', 'Lubiatowo-Kopalino (Poland)', '40-year CfD; profit-sharing; 70% of output sold on open markets', 'The state, as owner and guarantor'],
+  ['Mankala (cooperative at cost)', 'Olkiluoto 3 (Finland)', 'Owners take power at cost in proportion to their stake; 25% equity, 75% debt', 'The industrial and municipal owners'],
+  ['Build-own-operate (BOO)', 'Akkuyu (Türkiye)', 'Long-term purchase by the state; reported $123.5/MWh for 50% of output', 'The vendor (Rosatom)'],
+  ['Vendor build with PPA and state loans', 'Barakah (UAE)', 'Power purchase agreement; government loans and guarantees', 'Owner state and vendor (KEPCO)'],
+  ['Hyperscaler PPA', 'Clinton, Crane (TMI-1) and Susquehanna (USA)', '17–20-year contracts with Meta, Microsoft and Amazon', 'Existing plants: little; restarts: the operator'],
+  ['Public loan for SMRs', 'Wylfa (UK)', '£599M National Wealth Fund loan at market rates for design work', 'Vendor and public lender'],
+]
+const PRICE = [
+  ['Existing plants (NEA/EPRI)', 39, 64, 1],
+  ['Meta–Clinton (est.)', 70, 70, 0],
+  ['Microsoft–Crane (est.)', 96, 115, 0],
+  ['SMR PPAs, forward start', 65, 100, 0],
+  ['New large reactor (NEA/EPRI)', 95, 168, 1],
+  ['Early SMRs (NEA/EPRI)', 94, 191, 1],
+  ['Hinkley Point C strike', 161, 161, 1],
+  ['Akkuyu (reported)', 123.5, 123.5, 0],
+]
+const SRC = [
+  ['GeoNuclearData, reactor database (ODbL), March 2024', 'https://github.com/cristianst85/GeoNuclearData'],
+  ['Natural Earth ports and land; marchah/sea-ports (UN/LOCODE)', 'https://github.com/nvkelso/natural-earth-vector'],
+  ['Government moves forward with Hartlepool next-generation nuclear (BusinessGreen); WNN on US-UK deals', 'https://www.businessgreen.com/news/4539935/government-moves-forward-plans-generation-nuclear-project-hartlepool'],
+  ['Contract signed for delivery of UK\'s first SMRs (World Nuclear News); NWF loan (New Civil Engineer)', 'https://www.world-nuclear-news.org/articles/contract-signed-for-delivery-of-uks-first-smrs'],
+  ['Sizewell C summary business case (DESNZ, 2026)', 'https://data.parliament.uk/DepositedPapers/Files/DEP2026-0215/2026_Summary_Business_Case_for_Sizewell_C_Project.pdf'],
+  ['Hinkley Point C cost to £35bn, unit 1 in 2030 (New Civil Engineer, Feb 2026)', 'https://www.newcivilengineer.com/latest/hinkley-point-cs-cost-climbs-to-35bn-with-confirmation-unit-1-will-power-up-in-2030-20-02-2026/'],
+  ['Preliminary study on the SMR supply chain potential for the port of Rotterdam (SmartPort, 2026)', 'https://smartport.nl/wp-content/uploads/2026/10/SmPo_SMR-supply-chain-2026_v03.pdf'],
+  ['Every nuclear-powered data centre deal (SMR Intel); deal price estimates (Data Center Scope)', 'https://smrintel.com/nuclear-data-center-deals/'],
+  ['Belgium\'s neighbours go nuclear (newmobility.news, Dec 2026)', 'https://newmobility.news/en/2026/12/14/belgiums-neighbors-go-nuclear-as-its-own-atomic-future-stalls/'],
+  ['Final agreement on Tihange 3 and Doel 4 extension (Engie Electrabel)', 'https://nuclear.engie-electrabel.be/en/news/final-agreement-extension-tihange-3-and-doel-4-nuclear-power-plants'],
+  ['EU approves aid for Poland\'s first nuclear plant (Enlit)', 'https://www.enlit.world/library/eu-commission-approves-aid-for-polands-first-nuclear-power-plant'],
+  ['Fermi Energia, location planning', 'https://fermi.ee/en/rep/'],
+  ['Bluecore floating nuclear plant for port power (FreightWaves); NIA policy enablers for maritime nuclear', 'https://www.freightwaves.com/news/bluecore-floating-nuclear-plant-for-port-power-nears-testing-and-nrc-regulatory-review'],
+  ['Government approves extended operation of Almaraz (World Nuclear News); Nuclear power in Spain (WNA)', 'https://www.world-nuclear-news.org/articles/government-approves-extended-operation-of-almaraz-plant'],
+  ['Research for TRAN Committee: European port strategy (European Parliament, 2026)', 'https://www.europarl.europa.eu/RegData/etudes/STUD/2026/783530/CASP_STU(2026)783530_EN.pdf'],
+  ['Shore power: plugging in is just the first step (Maritime Journal), Bilbao figures', 'https://www.maritimejournal.com/news/other-news/shore-power-plugging-in-is-just-the-first-step/'],
+  ['Energy and AI: energy demand from AI (IEA)', 'https://www.iea.org/reports/energy-and-ai/energy-demand-from-ai'],
+  ['Uranium market digest, August 2026 (Navoiyuran)', 'https://navoiyuran.uz/wp-content/uploads/2026/10/Digest-Eng-2026-AUGUST.pdf'],
+  ['NEA, effective frameworks for nuclear financing (2024)', 'https://www.oecd-nea.org/upload/docs/application/pdf/2024-09/nea_publication_2_2024-09-18_16-50-13_471.pdf'],
+  ['Akkuyu: lessons for newcomer countries (Lexology)', 'https://www.lexology.com/library/detail.aspx?g=4f30a3b9-8132-462b-930f-389a6887103c'],
+  ['New nuclear flask fit-tested at Cherbourg (2026)', 'https://businesscrack.co.uk/2026/05/05/new-nuclear-flask-design-successfully-transported-by-barrow-based-ship/'],
+  ['ÉTÈ: Research on EU testing of frontier AI, supply chains, insurance and finance (Notion, 17 Dec 2026)', 'https://app.notion.com/p/43bcd1d1ab3581cc9465d11e19f7248d'],
+]
+
+/* static tables */
+$('plans').tBodies[0].innerHTML = PLANS.map(p => `<tr><td><b>${esc(p.at)}</b></td><td>${esc(p.what)}</td><td>${esc(p.st)} <sup><a href="#src${p.src}">${p.src}</a></sup></td><td>${esc(p.port)}</td></tr>`).join('')
+$('fin').tBodies[0].innerHTML = FIN.map(r => `<tr>${r.map((c, i) => i ? `<td>${esc(c)}</td>` : `<td><b>${esc(c)}</b></td>`).join('')}</tr>`).join('')
+const PMAX = 200
+$('price').innerHTML = PRICE.map(([n, a, b, firm]) => `<div><span>${esc(n)}</span><span style="position:relative;height:14px"><i class="${firm ? '' : 'lo'}" style="position:absolute;left:${a / PMAX * 100}%;width:${Math.max(1.2, (b - a) / PMAX * 100)}%"></i></span><span class="r">${a === b ? '$' + a : '$' + a + '–' + b}</span></div>`).join('')
+$('src').innerHTML = SRC.map(([t, u], i) => `<li id="src${i + 1}"><a href="${esc(u)}">${esc(t)}</a></li>`).join('')
+
+/* energy calculator */
+const energy = () => {
+  const P = +$('pP').value || 0, cf = (+$('pCF').value || 0) / 100, pr = +$('pPr').value || 0
+  const E = P * 8760 * cf / 1e6
+  $('pOut').textContent = `${E.toFixed(2)} TWh a year · $${fmt(E * 1e6 * pr / 1e6)}M of power at $${pr}/MWh`
+  $('pCmp').textContent = `That is ${(E / 13 * 100).toFixed(0)}–${(E / 6 * 100).toFixed(0)}% of EU shore-power demand from 2030 (6–13 TWh), or the terminal electricity for ${fmt(E * 1e3 / 40)}–${fmt(E * 1e3 / 10)} million TEU a year at 10–40 kWh per TEU.`
+}
+for (const id of ['pP', 'pCF', 'pPr']) $(id).addEventListener('input', energy)
+energy()
+
+/* map */
+let SITES = [], km = 25, view = {x: -180, y: -84, w: 360, h: 148}, k = 1, sel = null
+const svg = $('map')
+const X = lon => lon * k, Y = lat => -lat
+const R = s => { const mw = s.op_mw || s.uc_mw || 0; return Math.max(0.9, Math.sqrt(mw / 1000) * 1.7) * view.w / 360 * 1.2 }
+const REG = [['World', -180, 84, 180, -60], ['Europe', -12, 63, 32, 35], ['Iberia and Barcelona', -10, 44.5, 5, 36], ['North Sea and Channel', -6, 56, 10, 48.5], ['Baltic', 9, 62, 30, 53], ['East Asia', 108, 42, 142, 18], ['North America', -125, 50, -66, 24], ['Gulf and Mediterranean', 10, 42, 58, 22]]
+$('regions').innerHTML = REG.map((r, i) => `<button type="button" data-r="${i}" aria-pressed="${i === 0}">${esc(r[0])}</button> `).join('')
+function setView(x0, y0, x1, y1){
+  k = Math.cos(((y0 + y1) / 2) * Math.PI / 180)
+  const w = (x1 - x0) * k, h = y0 - y1, bw = svg.clientWidth || 800, bh = svg.clientHeight || 500
+  let vw = w, vh = h
+  if (vw / vh > bw / bh) vh = vw * bh / bw; else vw = vh * bw / bh
+  view = {x: x0 * k - (vw - w) / 2, y: -y0 - (vh - h) / 2, w: vw, h: vh}
+  $('lg').setAttribute('transform', `scale(${k} 1)`)
+  draw()
+}
+function show(s){ return s.cls === 'operating' ? $('sOp').checked : s.cls === 'construction' ? $('sUc').checked : $('sCl').checked }
+function draw(){
+  svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`)
+  const u = view.w / (svg.clientWidth || 800)
+  let L = '', D = '', Pq = ''
+  for (const s of SITES){
+    if (!show(s)) continue
+    const x = X(s.lon), y = Y(s.lat), near = s.km <= km
+    if (near){ L += `<line x1="${x}" y1="${y}" x2="${X(s.plo)}" y2="${Y(s.pla)}" stroke="currentColor" stroke-width="${1.2 * u}" stroke-dasharray="${1.5 * u} ${3 * u}"/>`
+      Pq += `<rect x="${X(s.plo) - 3 * u}" y="${Y(s.pla) - 3 * u}" width="${6 * u}" height="${6 * u}" fill="var(--paper)" stroke="currentColor" stroke-width="${u}"/>` }
+    const r = Math.max(2.2 * u, Math.sqrt((s.op_mw || s.uc_mw || 300) / 1000) * 4.2 * u), on = sel === s
+    const st = s.cls === 'operating' ? `fill="currentColor" fill-opacity="${near ? 1 : .45}"` : s.cls === 'construction' ? `fill="var(--paper)" stroke="currentColor" stroke-width="${1.6 * u}"` : `fill="var(--soft)"`
+    D += `<circle data-i="${SITES.indexOf(s)}" cx="${x}" cy="${y}" r="${s.cls === 'closed' ? r * .6 : r}" ${st}${on ? ` stroke="var(--red)" stroke-width="${2.5 * u}"` : ''} style="cursor:pointer"><title>${esc(s.name)} · ${s.km} km to ${esc(s.port)}</title></circle>`
+  }
+  $('lines').innerHTML = L + Pq
+  $('dots').innerHTML = D
+  const lw = view.w < 60
+  $('routes').innerHTML = ROUTES.filter(r => ON[r[1]]).map((r, i) => `<path data-rt="${ROUTES.indexOf(r)}" d="${r[2].map((q, j) => (j ? 'L' : 'M') + X(q[1]) + ' ' + Y(q[0])).join('')}" fill="none" stroke="currentColor" stroke-opacity=".75" stroke-width="${1.4 * u}" stroke-dasharray="${6 * u} ${3 * u}" stroke-linejoin="round" style="cursor:pointer"><title>${esc(r[0])} (schematic)</title></path>`).join('')
+  $('fac').innerHTML = FAC.filter(f => ON[FT[f[0]].layer]).map(f => `<g data-f="${FAC.indexOf(f)}" style="cursor:pointer">${mark(f[0], X(f[3]), Y(f[2]), 5.5 * u, u)}<title>${esc(f[1])} · ${esc(FT[f[0]].name)}</title></g>`).join('')
+  /* labels only when zoomed in; greedy placement, a label that would overlap one already placed is left out */
+  const boxes = [], lab = []
+  const put = (x, y, t, red) => { const w = t.length * 6.2 * u, h = 13 * u, bx = [x, y - h, x + w, y]
+    if (boxes.some(q => bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1])) return
+    boxes.push(bx); lab.push(`<text x="${x}" y="${y}" font-size="${12 * u}" fill="${red ? 'var(--red)' : 'currentColor'}" style="text-decoration:underline;pointer-events:none">${esc(t)}</text>`) }
+  if (lw){
+    if (ON.ete) for (const f of FAC) if (f[0] === 'ete') put(X(f[3]) + 9 * u, Y(f[2]) + 4 * u, f[1].toLowerCase(), true)
+    if (ON.react) for (const s of SITES) if (show(s) && s.km <= km) put(X(s.lon) + 8 * u, Y(s.lat) - 5 * u, s.name.toLowerCase())
+    for (const f of FAC) if (f[0] !== 'ete' && ON[FT[f[0]].layer]) put(X(f[3]) + 8 * u, Y(f[2]) + 4 * u, f[1].toLowerCase())
+  }
+  $('labs').innerHTML = lab.join('')
+  if (!ON.react){ $('dots').innerHTML = ''; $('lines').innerHTML = '' }
+  $('proj').innerHTML = !ON.plans ? '' : PLANS.map((p, i) => `<circle data-p="${i}" cx="${X(p.lon)}" cy="${Y(p.lat)}" r="${7 * u}" fill="none" stroke="currentColor" stroke-width="${1.2 * u}" stroke-dasharray="${2 * u} ${2 * u}" style="cursor:pointer"><title>${esc(p.at)}</title></circle>`).join('')
+  svg.style.color = getComputedStyle(document.documentElement).getPropertyValue('--ink')
+}
+function counts(){
+  const near = SITES.filter(s => s.km <= km && (s.cls === 'operating' || s.cls === 'construction'))
+  const op = near.filter(s => s.cls === 'operating'), all = SITES.filter(s => s.cls === 'operating')
+  $('l1').textContent = `${op.length} of ${all.length}`
+  $('l2').textContent = `${(op.reduce((a, s) => a + s.op_mw, 0) / 1000).toFixed(0)} GW`
+  for (const t of document.querySelectorAll('.t')) t.textContent = km
+  $('kmv').textContent = km + ' km'
+  $('tcap').textContent = `Operating and building sites within ${km} km of a port: ${near.length}`
+  near.sort((a, b) => a.km - b.km)
+  $('near').tBodies[0].innerHTML = near.map(s => `<tr data-i="${SITES.indexOf(s)}" style="cursor:pointer"><td><b>${esc(s.name)}</b></td><td>${esc(s.country)}</td><td>${esc(s.port)}</td><td class="r">${s.km.toFixed(1)}</td><td class="r">${s.op_mw ? fmt(s.op_mw) : ''}</td><td class="r">${s.uc_mw ? fmt(s.uc_mw) : ''}</td></tr>`).join('')
+  $('cS').value = near.length; calc()
+}
+function panel(s){
+  sel = s; draw()
+  $('panel').innerHTML = `<h3>${esc(s.name)}, ${esc(s.country)}</h3>
+    <p>${s.n} unit${s.n === 1 ? '' : 's'} · ${s.op_mw ? fmt(s.op_mw) + ' MW operating' : ''}${s.uc_mw ? ' · ' + fmt(s.uc_mw) + ' MW building' : ''}${s.pl_mw ? ' · ' + fmt(s.pl_mw) + ' MW planned' : ''}${!s.op_mw && !s.uc_mw && !s.pl_mw ? 'closed' : ''}</p>
+    <p>Nearest port: <b>${esc(s.port)}</b>, ${s.km.toFixed(1)} km.</p>
+    <p class="small">${esc(s.lat)}°, ${esc(s.lon)}°</p>${s.note ? `<p>${esc(s.note)}</p>` : '<p class="small">Status from the March 2024 dataset.</p>'}`
+}
+function plan(p){
+  sel = null; draw()
+  $('panel').innerHTML = `<h3>${esc(p.at)}</h3><p>${esc(p.what)}</p><p>${esc(p.st)}</p><p class="small">${esc(p.port)} · source <a href="#src${p.src}">${p.src}</a></p>`
+}
+svg.addEventListener('click', e => { const c = e.target.closest('[data-i],[data-p],[data-f],[data-rt]'); if (!c || moved) return
+  if (c.dataset.i != null) return panel(SITES[+c.dataset.i])
+  if (c.dataset.p != null) return plan(PLANS[+c.dataset.p])
+  if (c.dataset.f != null){ const f = FAC[+c.dataset.f]; sel = null; draw(); $('panel').innerHTML = `<h3>${esc(f[1])}</h3><p class="small">${esc(FT[f[0]].name)} · approximate location ${f[2]}°, ${f[3]}°</p><p>${esc(f[4])}</p>`; return }
+  const r = ROUTES[+c.dataset.rt], len = r[2].reduce((a, q, j) => j ? a + hav(r[2][j - 1], q) : 0, 0)
+  $('panel').innerHTML = `<h3>${esc(r[0])}</h3><p class="small">Schematic route through ${r[2].length} points, about ${fmt(len)} km along the drawn path.</p><p>Each leg crosses a different rulebook: the exporting country, the sea (IMO, IAEA transport rules), each port's bylaws and the receiving site.</p>` })
+const hav = (a, b) => { const t = Math.PI / 180, h = Math.sin((b[0] - a[0]) * t / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin((b[1] - a[1]) * t / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)) }
+$('near').addEventListener('click', e => { const r = e.target.closest('tr[data-i]'); if (!r) return; const s = SITES[+r.dataset.i]; setView(s.lon - 4, s.lat + 2.6, s.lon + 4, s.lat - 2.6); panel(s); svg.scrollIntoView({behavior: 'smooth', block: 'center'}) })
+$('regions').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; for (const x of $('regions').children) x.setAttribute('aria-pressed', x === b); const r = REG[+b.dataset.r]; setView(r[1], r[2], r[3], r[4]) })
+$('km').addEventListener('input', e => { km = +e.target.value; counts(); draw() })
+for (const id of ['sOp', 'sUc', 'sCl']) $(id).addEventListener('change', draw)
+/* zoom and pan */
+const pt = e => { const b = svg.getBoundingClientRect(); return [view.x + (e.clientX - b.left) / b.width * view.w, view.y + (e.clientY - b.top) / b.height * view.h] }
+svg.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = pt(e), f = Math.exp(e.deltaY * 0.0015), w = Math.min(400, Math.max(0.3, view.w * f)), s = w / view.w
+  view = {x: px - (px - view.x) * s, y: py - (py - view.y) * s, w, h: view.h * s}; draw() }, {passive: false})
+let drag = null, moved = false
+const ptrs = new Map()
+svg.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, [e.clientX, e.clientY]); drag = {x: e.clientX, y: e.clientY, v: {...view}}; moved = false })
+svg.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return
+  const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY])
+  const b = svg.getBoundingClientRect()
+  if (ptrs.size === 2){ const [a, c] = [...ptrs.values()], d1 = Math.hypot(a[0] - c[0], a[1] - c[1]), o = [...ptrs.entries()].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(prev[0] - o[0], prev[1] - o[1])
+    if (d0 > 0){ const s = d0 / d1, mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2, px = view.x + (mx - b.left) / b.width * view.w, py = view.y + (my - b.top) / b.height * view.h
+      view = {x: px - (px - view.x) * s, y: py - (py - view.y) * s, w: view.w * s, h: view.h * s}; moved = true; draw() } return }
+  if (!drag) return
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+  if (Math.abs(dx) + Math.abs(dy) > 4){ moved = true; svg.setPointerCapture(e.pointerId) }
+  if (moved){ view = {...drag.v, x: drag.v.x - dx / b.width * drag.v.w, y: drag.v.y - dy / b.height * drag.v.h}; draw() }
+})
+const up = e => { ptrs.delete(e.pointerId); if (!ptrs.size) drag = null }
+svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up)
+
+/* market calculator */
+function calc(){
+  const S = +$('cS').value || 0, L = +$('cL').value || 0, N = +$('cN').value || 0, O = +$('cO').value || 0
+  const v = S * (L + N * O), lo = S * (35000 + N * 30000), hi = S * (100000 + N * 60000)
+  $('cOut').textContent = `€${(v / 1e6).toFixed(1)}M a year · range €${(lo / 1e6).toFixed(1)}–${(hi / 1e6).toFixed(1)}M at our price bands`
+}
+for (const id of ['cS', 'cL', 'cN', 'cO']) $(id).addEventListener('input', calc)
+
+addEventListener('claude:export', e => e.detail.setRows('#near', [...$('near').tBodies[0].rows].map(r => ({Site: r.cells[0].textContent, Country: r.cells[1].textContent, 'Nearest port': r.cells[2].textContent, km: r.cells[3].textContent, 'Operating MW': r.cells[4].textContent, 'Building MW': r.cells[5].textContent}))))
+new ResizeObserver(() => draw()).observe(svg)
+
+Promise.all([fetch('sites.json').then(r => r.json()), fetch('land.json').then(r => r.json())]).then(([s, l]) => {
+  SITES = s; $('land').setAttribute('d', l.d); setView(-180, 84, 180, -60); counts()
+}).catch(err => { $('panel').innerHTML = '<h3>Map data did not load</h3><p class="small">' + esc(err.message) + '</p>' })
+}
+</script>
+</body>
+</html>
