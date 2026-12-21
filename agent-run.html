@@ -48,7 +48,7 @@ footer{border-top:1px solid var(--line2);padding-top:12px;font:11px/1.6 var(--mo
 <body>
 <main>
 <header>
-  <div class="cap">ÉTÈ spatial audit · agent runs · <a href="index.html">back to the studio</a></div>
+  <div class="cap">ÉTÈ spatial audit · agent runs · <a href="index.html">site safety monitor</a> · <a href="studio.html">3D research studio</a></div>
   <h1>Audit a computer-use agent run from NVIDIA NOCA</h1>
   <p><a href="https://github.com/NVIDIA/NOCA" rel="noopener">NOCA</a> is NVIDIA's open toolkit (Apache-2.0) for agents that drive a desktop, browser and terminal on an isolated machine. It logs every tool call. This page reads that log and applies ÉTÈ's checks to it, as the studio does for a machine's positions: one decision per call, UNKNOWN for anything the record cannot settle, intent checks across the run, and a signed evidence file. Files are read in this browser and never leave it.</p>
 </header>
@@ -157,7 +157,7 @@ footer{border-top:1px solid var(--line2);padding-top:12px;font:11px/1.6 var(--mo
     try {
       const b = await ETE_AGENT.bundle(res)
       const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], {type: 'application/json'}))
-      const a = document.createElement('a'); a.href = url; a.download = 'ete-agent-evidence.json'; a.click(); URL.revokeObjectURL(url)
+      const a = document.createElement('a'); a.href = url; a.download = 'ete-agent-evidence.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000)
       msg('evMsg', 'Saved ' + b.records.length + ' records, head ' + b.head.slice(0, 12) + '…')
     } catch (e) { msg('evMsg', 'Not saved: ' + e.message, true) }
   }

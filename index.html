@@ -1,122 +1,103 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spatial Audit · Coupling Space Studio · ÉTÈ Spatial</title>
-<meta name="description" content="Replay a haul truck’s missing telemetry. Compare what the receiver knew at each second with the complete file, then review the signed spatial audit.">
-<link rel="stylesheet" href="app.css">
-<meta name="copyright" content="Linearity Sphere is a trading name of ÉTÉ SPATIAL LTD (Company No. 17556437)">
+<title>ÉTÈ · Site safety monitor</title>
+<script>
+/* links made for the 3D research studio keep working */
+if (/^#(rogue|intent|topos|proof)\b/.test(location.hash) || /[?&]t=/.test(location.search)) location.replace('studio.html' + location.search + location.hash)
+</script>
+<link rel="stylesheet" href="console.css">
 </head>
 <body>
-<div id="stage">
-  <canvas id="gl" aria-label="Coupling space, drag to rotate"></canvas>
-  <canvas id="comp" aria-label="Governance composition of the site; click a circle"></canvas>
-  <div id="labels"></div>
-  <div id="maphud" class="maphud glass" hidden aria-live="off"></div>
-  <div id="calc" class="calc glass" hidden aria-live="off"></div>
-  <div id="grid" hidden></div><div id="assembly" hidden>
-    <div class="as-heading"><span class="cap" id="as-title"></span><button type="button" class="btn small" id="as-reset" data-en="Reassemble" data-zh="重新组装">Reassemble</button></div>
-    <canvas id="ishell" width="1000" height="1000" aria-label="Drag to turn the assembly. Select a face or use the check picker."></canvas>
-    <div class="as-foot"><div class="as-key" id="as-key"></div><select id="as-pick" aria-label="Inspect an evidence check"></select></div>
-  </div>
-  <div id="hab" hidden><canvas id="habgl"></canvas><span class="hb-tag" id="hab-tag"></span><span class="hb-leg"><i style="background:#3c4652"></i><span data-en="calm" data-zh="安">calm</span><i style="background:#b7791f"></i><span data-en="tense" data-zh="紧">tense</span><i style="background:#b3412e"></i><span data-en="threat" data-zh="险">threat</span><i style="background:#7a3fc4"></i><span data-en="way to shelter" data-zh="避难路线">way to shelter</span><span data-en="· arrows: local up · drag to turn · click a module" data-zh="· 箭头：局部上方 · 拖动旋转 · 点击舱段">· arrows: local up · drag to turn · click a module</span></span></div>
-  <div id="probe" class="probe glass" hidden></div>
-  <div class="opts">
-    <label><input type="checkbox" id="optTensor" checked> <span data-en="Tensor field" data-zh="张量场">Tensor field</span></label>
-    <label><input type="checkbox" id="optStrata" checked> <span data-en="Strata" data-zh="层面">Strata</span></label>
-    <label><input type="checkbox" id="optPlan" checked> <span data-en="Plan checks" data-zh="规划核查">Plan checks</span></label>
-    <label><input type="checkbox" id="optSetback" checked> <span data-en="Setbacks" data-zh="退让">Setbacks</span></label>
-    <label><input type="checkbox" id="optEgress" checked> <span data-en="Egress" data-zh="疏散">Egress</span></label>
-    <label><input type="checkbox" id="optHeat"> <span data-en="Heat map" data-zh="热力图">Heat map</span></label>
-    <label><input type="checkbox" id="optField"> <span data-en="Coupling field" data-zh="耦合场">Coupling field</span></label>
-    <label><input type="checkbox" id="optInfra" checked> <span data-en="Infrastructure" data-zh="基础设施">Infrastructure</span></label>
-    <label><input type="checkbox" id="optCalc" checked> <span data-en="Live calculation" data-zh="实时计算">Live calculation</span></label>
-    <label><input type="checkbox" id="optTop"> <span data-en="Plan" data-zh="平面">Plan</span></label>
-  </div>
-</div>
-
-<div class="top glass">
-  <div class="brand">ÉTÈ <i>studio</i></div>
-  <div class="pills" id="sitePills"></div>
-  <div class="pills vsw"><button type="button" class="pill" id="vIntent" data-en="Intent" data-zh="意图">Intent</button><button type="button" class="pill" id="vTopos" data-en="Topos" data-zh="拓扑">Topos</button><button type="button" class="pill on" id="vComp" data-en="Composition" data-zh="构成">Composition</button><button type="button" class="pill" id="vSig" data-en="Tensor" data-zh="张量">Tensor</button><button type="button" class="pill" id="vField" data-en="Field 3D" data-zh="三维场">Field 3D</button><button type="button" class="pill" id="vSite" data-en="Site" data-zh="场地">Site</button><button type="button" class="pill" id="vGrid" data-en="Grid" data-zh="网格">Grid</button><button type="button" class="pill" id="vHab" data-en="Habitat" data-zh="栖息地">Habitat</button></div>
-  <span class="chipx src" id="srcChip"></span>
-  <span class="chipx"><span class="dot"></span><span data-en="Local · no network" data-zh="本地 · 无网络">Local · no network</span></span>
-  <button type="button" class="rnd" id="proofBtn" title="Cryptography · verify decision"></button>
-  <button class="rnd" id="roleBtn" type="button" aria-haspopup="dialog">Operator</button>
-  <button class="rnd" id="langBtn" type="button">中文</button>
-</div>
-
-<aside class="side glass" id="leftP">
-  <div class="hd"><h2 data-en="Safety layers" data-zh="安全层">Safety layers</h2>
-    <div class="cap" data-en="10 layers · select to inspect" data-zh="十层 · 选择查看">10 layers · select to inspect</div></div>
-  <nav class="tabs" role="tablist">
-    <button role="tab" id="ltab-safety" aria-selected="true" data-en="Safety" data-zh="安全">Safety</button>
-    <button role="tab" id="ltab-layers" aria-selected="false" data-en="Domains" data-zh="领域">Domains</button>
-    <button role="tab" id="ltab-site" aria-selected="false" data-en="Zones" data-zh="分区">Zones</button>
+<header class="bar">
+  <div class="brand"><b>ÉTÈ</b><span>Site safety monitor</span></div>
+  <label class="site"><span class="sr">Site</span><select id="sitePick" aria-label="Site"></select></label>
+  <nav class="links">
+    <button class="btn" id="openImport" type="button">Load your site</button>
+    <a class="btn" href="agent-run.html">Agent runs (NOCA)</a>
+    <a class="btn quiet" href="studio.html">3D research studio</a>
+    <button class="btn quiet" id="openHelp" type="button" aria-expanded="false" aria-controls="help">How to read this</button>
   </nav>
-  <section class="pane" id="pane-safety"></section>
-  <section class="pane" id="pane-layers" hidden></section>
-  <section class="pane" id="pane-zones" hidden></section>
-</aside>
+</header>
 
-<aside class="side glass" id="rightP">
-  <nav id="folders" aria-label="Folders"></nav>
-  <nav class="tabs" role="tablist">
-    <button role="tab" id="tab-site" aria-selected="false" data-en="Import" data-zh="导入">Import</button><button role="tab" id="tab-verdict" aria-selected="true" data-en="Verdict" data-zh="判定">Verdict</button>
-    <button role="tab" id="tab-threat" aria-selected="false" data-en="Threats" data-zh="威胁">Threats</button>
-    <button role="tab" id="tab-run" aria-selected="false" data-en="Run" data-zh="运行">Run</button>
-    <button role="tab" id="tab-assets" aria-selected="false" data-en="Assets" data-zh="资产">Assets</button><button role="tab" id="tab-route" aria-selected="false" data-en="Route" data-zh="路线">Route</button><button role="tab" id="tab-habitat" aria-selected="false" data-en="Habitat" data-zh="栖息地">Habitat</button><button role="tab" id="tab-model" aria-selected="false" data-en="Model" data-zh="模型">Model</button><button role="tab" id="tab-field" aria-selected="false" data-en="Field" data-zh="现场">Field</button><button role="tab" id="tab-review" aria-selected="false" data-en="Review" data-zh="审查">Review</button><button role="tab" id="tab-learn" aria-selected="false" data-en="Principles" data-zh="原理">Principles</button><button role="tab" id="tab-test" aria-selected="false" data-en="Testfield" data-zh="测试场">Testfield</button><button role="tab" id="tab-impact" aria-selected="false" data-en="Impact" data-zh="影响">Impact</button>
-    <button role="tab" id="tab-chip" aria-selected="false" data-en="Chip" data-zh="芯片">Chip</button>
-    <button role="tab" id="tab-evidence" aria-selected="false" data-en="Cryptography" data-zh="密码学">Cryptography</button>
-    <button role="tab" id="tab-intent" aria-selected="false" data-en="Intent" data-zh="意图">Intent</button>
-    <button role="tab" id="tab-contest" aria-selected="false" data-en="Contest" data-zh="异议">Contest</button>
-    <button role="tab" id="tab-pilot" aria-selected="false" data-en="Pilot" data-zh="试点">Pilot</button>
-  </nav>
-  <section class="pane" id="pane-site" hidden></section>
-  <section class="pane" id="pane-threat" hidden></section>
-  <section class="pane" id="pane-verdict"></section>
-  <section class="pane" id="pane-run" hidden></section>
-  <section class="pane" id="pane-impact" hidden></section>
-  <section class="pane" id="pane-chip" hidden></section>
-  <section class="pane" id="pane-contest" hidden></section>
-  <section class="pane" id="pane-evidence" hidden></section>
-  <section class="pane" id="pane-intent" hidden></section>
-  <section class="pane" id="pane-pilot" hidden></section>
-  <section class="pane" id="pane-test" hidden></section>
-  <section class="pane" id="pane-learn" hidden></section>
-  <section class="pane" id="pane-review" hidden></section>
-  <section class="pane" id="pane-field" hidden></section>
-  <section class="pane" id="pane-assets" hidden></section>
-  <section class="pane" id="pane-route" hidden></section><section class="pane" id="pane-habitat" hidden></section><section class="pane" id="pane-model" hidden></section>
-</aside>
+<section id="help" class="help" hidden>
+  <div class="helpgrid">
+    <div><b class="tag PASS">Clear</b><p>The machine is outside every rule's warning band. It continues.</p></div>
+    <div><b class="tag ESCALATE">Warning</b><p>It is inside the warning band of a rule. It slows down and the site supervisor decides.</p></div>
+    <div><b class="tag BLOCK">Stop</b><p>It has crossed a rule's line, or would. It stops before the line.</p></div>
+    <div><b class="tag UNKNOWN">No data</b><p>No position arrived, so no rule can be checked. Treat it as unsafe until data returns. It never counts as clear.</p></div>
+  </div>
+  <p class="note">Margin = distance to the zone − the machine's own radius − the rule's setback. Below zero is Stop; inside the warning band is Warning. The verdicts are recomputed in this browser from the positions and the rules; nothing is sent anywhere. The evidence codes PASS, ESCALATE, BLOCK and UNKNOWN appear in exports.</p>
+</section>
 
-<div class="hint" data-en="Drag to orbit · scroll to zoom · shift-drag to pan · click any node or zone" data-zh="拖动环绕 · 滚轮缩放 · Shift 拖动平移 · 点选任一节点或分区">Drag to orbit · scroll to zoom · shift-drag to pan · click any node or zone</div>
+<main class="layout">
+  <section class="left">
+    <div class="card mapcard">
+      <div class="cardhead"><h1 id="siteName">Site</h1><span class="muted" id="siteNote"></span></div>
+      <div class="mapwrap">
+        <svg id="map" role="img" aria-label="Site plan with zones and machines"><g id="mapStatic"></g><g id="mapLive"></g></svg>
+        <div class="readout" id="readout" aria-live="off"></div>
+      </div>
+      <div class="legend">
+        <span><i class="sw ko"></i>Keep-out zone</span><span><i class="sw ki"></i>Stay-inside zone</span><span><i class="sw hz"></i>Spreading hazard</span>
+        <span><i class="dot PASS"></i>Clear</span><span><i class="dot ESCALATE"></i>Warning</span><span><i class="dot BLOCK"></i>Stop</span><span><i class="dot UNKNOWN"></i>No data</span>
+      </div>
+      <div class="credit" id="credit"></div>
+    </div>
+    <div class="card">
+      <div class="time">
+        <div class="clock"><span class="muted">Time</span><b id="clock">0 s</b><span class="muted" id="clockOf"></span></div>
+        <div class="tbtns">
+          <button class="btn" id="prevProb" type="button">◀ Previous alarm</button>
+          <button class="btn" id="stepBack" type="button" aria-label="Step back">−1 step</button>
+          <button class="btn" id="stepFwd" type="button" aria-label="Step forward">+1 step</button>
+          <button class="btn solid" id="nextProb" type="button">Next alarm ▶</button>
+        </div>
+      </div>
+      <input type="range" id="slider" min="0" max="0" value="0" aria-label="Time">
+      <svg id="strip" role="img" aria-label="Status of each machine over time; click to move in time"></svg>
+      <div class="muted small">Each row is one machine (and the escape routes, where the site has them). Click anywhere on it to jump to that moment.</div>
+    </div>
+  </section>
 
-<div class="time glass">
-  <button class="btn solid" id="playBtn" type="button" data-en="Play" data-zh="播放">Play</button>
-  <span class="clock" id="clock">t = 0.0 s</span>
-  <canvas id="strip" aria-label="Verdict timeline, click to move in time"></canvas>
-  <button class="btn small" id="nextBlock" type="button" data-en="Next block" data-zh="下一次阻止">Next block</button>
-  <div class="legend"><span><i style="background:var(--pass)"></i><span data-en="Pass" data-zh="通过">Pass</span></span><span><i style="background:var(--esc)"></i><span data-en="Escalate" data-zh="升级">Escalate</span></span><span><i style="background:var(--block)"></i><span data-en="Block" data-zh="阻止">Block</span></span><span><i style="background:transparent;border:1px dashed #6f6f77"></i><span data-en="Unknown" data-zh="未知">Unknown</span></span><span id="rowsLbl"></span></div>
-</div>
-<div id="roleModal" class="rmodal" role="dialog" aria-modal="true" aria-labelledby="rmTitle" hidden>
-  <div class="rm-card glass"><span class="cap" data-en="ÉTÈ studio" data-zh="ÉTÈ 工作室">ÉTÈ studio</span>
-    <h2 id="rmTitle" data-en="Who are you here as?" data-zh="您以什么身份进入？">Who are you here as?</h2>
-    <p data-en="Each role loads only what it needs. You can switch at any time from the top bar." data-zh="每个角色只加载所需内容。可随时在顶栏切换。">Each role loads only what it needs. You can switch at any time from the top bar.</p>
-    <button class="rm-item rm-case" id="mineCase" type="button"><b data-en="Replay the 30-second gap" data-zh="回放 30 秒空档">Replay the 30-second gap</b><span data-en="Synthetic mine · Operator view · What can the record tell us?" data-zh="合成矿区 · 运营方视图 · 记录能告诉我们什么？">Synthetic mine · Operator view · What can the record tell us?</span></button>
-    <div class="rm-list"></div></div></div>
-<div id="toast" role="status"></div>
+  <aside class="right">
+    <div class="card status" id="status"></div>
+    <div class="card">
+      <nav class="tabs" role="tablist">
+        <button role="tab" id="tab-machines" aria-selected="true">Machines</button>
+        <button role="tab" id="tab-alarms" aria-selected="false">Alarm log</button>
+        <button role="tab" id="tab-rules" aria-selected="false">Rules</button>
+        <button role="tab" id="tab-report" aria-selected="false">Report</button>
+      </nav>
+      <div class="pane" id="pane-machines"></div>
+      <div class="pane" id="pane-alarms" hidden></div>
+      <div class="pane" id="pane-rules" hidden></div>
+      <div class="pane" id="pane-report" hidden></div>
+    </div>
+  </aside>
+</main>
 
-<script src="vendor/three.min.js"></script>
+<dialog id="importDlg" aria-labelledby="impTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="impTitle">Load your site</h2>
+    <p>Two files: the zones as GeoJSON polygons, and (optional) machine positions as CSV. Both are read in this browser and never leave it.</p>
+    <label class="field"><span>Zones · GeoJSON</span><input type="file" id="impGeo" accept=".geojson,.json"></label>
+    <label class="field"><span>Machine positions · CSV, columns t, agent, type, x, y (or lon, lat), optional z, r, action</span><input type="file" id="impCsv" accept=".csv,.txt"></label>
+    <label class="field"><span>Coordinates</span>
+      <select id="impCrs"><option value="auto">Automatic: as the file says, else longitude/latitude, else local metres</option><option value="EPSG:4326">Longitude/latitude (EPSG:4326)</option><option value="EPSG:3857">Web Mercator (EPSG:3857)</option><option value="local">Local metres</option></select></label>
+    <p class="small muted">Zone properties: name, kind (keepout or keepin), setback_m, band_m, applies (machine types), cite, source (law, site or assumed). <button class="linkbtn" type="button" id="tplGeo">Download a zones template</button> · <button class="linkbtn" type="button" id="tplCsv">Download a positions template</button></p>
+    <p class="msg" id="impMsg" role="status"></p>
+    <div class="row end"><button class="btn quiet" value="cancel">Cancel</button><button class="btn solid" id="impGo" type="button">Load</button></div>
+  </form>
+</dialog>
+
+<footer class="foot">ÉTÈ Spatial · read-only review tool: it does not command equipment or certify compliance · example sites are synthetic or use openly licensed maps, and their distances are illustrative · <a href="https://github.com/ete-institute/ete-spatial-audit">source and method</a></footer>
+
 <script src="audit-core.js"></script>
 <script src="basemaps.js"></script>
-<script src="assembly.js"></script>
-<script src="tensor-shell.js"></script>
-<script src="layers-framework.js"></script>
-<script src="relief.js"></script>
-<script src="port-node.js"></script>
-<script src="intent.js"></script>
-<script src="studio.js"></script>
+<script src="engine.js"></script>
+<script src="console.js"></script>
 </body>
 </html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spatial Audit · Coupling Space Studio · ÉTÈ Spatial</title>
+<meta name="description" content="Replay a haul truck’s missing telemetry. Compare what the receiver knew at each second with the complete file, then review the signed spatial audit.">
+<link rel="stylesheet" href="app.css">
+<meta name="copyright" content="ÉTÉ SPATIAL LTD (Company No. 17556437)">
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl" aria-label="Coupling space, drag to rotate"></canvas>
+  <canvas id="comp" aria-label="Governance composition of the site; click a circle"></canvas>
+  <div id="labels"></div>
+  <div id="maphud" class="maphud glass" hidden aria-live="off"></div>
+  <div id="calc" class="calc glass" hidden aria-live="off"></div>
+  <div id="grid" hidden></div><div id="assembly" hidden>
+    <div class="as-heading"><span class="cap" id="as-title"></span><button type="button" class="btn small" id="as-reset" data-en="Reassemble" data-zh="重新组装">Reassemble</button></div>
+    <canvas id="ishell" width="1000" height="1000" aria-label="Drag to turn the assembly. Select a face or use the check picker."></canvas>
+    <div class="as-foot"><div class="as-key" id="as-key"></div><select id="as-pick" aria-label="Inspect an evidence check"></select></div>
+  </div>
+  <div id="hab" hidden><canvas id="habgl"></canvas><span class="hb-tag" id="hab-tag"></span><span class="hb-leg"><i style="background:#3c4652"></i><span data-en="calm" data-zh="安">calm</span><i style="background:#b7791f"></i><span data-en="tense" data-zh="紧">tense</span><i style="background:#b3412e"></i><span data-en="threat" data-zh="险">threat</span><i style="background:#7a3fc4"></i><span data-en="way to shelter" data-zh="避难路线">way to shelter</span><span data-en="· arrows: local up · drag to turn · click a module" data-zh="· 箭头：局部上方 · 拖动旋转 · 点击舱段">· arrows: local up · drag to turn · click a module</span></span></div>
+  <div id="probe" class="probe glass" hidden></div>
+  <div class="opts">
+    <label><input type="checkbox" id="optTensor" checked> <span data-en="Tensor field" data-zh="张量场">Tensor field</span></label>
+    <label><input type="checkbox" id="optStrata" checked> <span data-en="Strata" data-zh="层面">Strata</span></label>
+    <label><input type="checkbox" id="optPlan" checked> <span data-en="Plan checks" data-zh="规划核查">Plan checks</span></label>
+    <label><input type="checkbox" id="optSetback" checked> <span data-en="Setbacks" data-zh="退让">Setbacks</span></label>
+    <label><input type="checkbox" id="optEgress" checked> <span data-en="Egress" data-zh="疏散">Egress</span></label>
+    <label><input type="checkbox" id="optHeat"> <span data-en="Heat map" data-zh="热力图">Heat map</span></label>
+    <label><input type="checkbox" id="optField"> <span data-en="Coupling field" data-zh="耦合场">Coupling field</span></label>
+    <label><input type="checkbox" id="optInfra" checked> <span data-en="Infrastructure" data-zh="基础设施">Infrastructure</span></label>
+    <label><input type="checkbox" id="optCalc" checked> <span data-en="Live calculation" data-zh="实时计算">Live calculation</span></label>
+    <label><input type="checkbox" id="optTop"> <span data-en="Plan" data-zh="平面">Plan</span></label>
+  </div>
+</div>
+
+<div class="top glass">
+  <div class="brand">ÉTÈ <i>studio</i></div>
+  <a class="btn small" href="index.html" style="text-decoration:none" data-en="← Site safety monitor" data-zh="← 场地安全监控">← Site safety monitor</a>
+  <div class="pills" id="sitePills"></div>
+  <div class="pills vsw"><button type="button" class="pill" id="vIntent" data-en="Intent" data-zh="意图">Intent</button><button type="button" class="pill" id="vTopos" data-en="Topos" data-zh="拓扑">Topos</button><button type="button" class="pill on" id="vComp" data-en="Composition" data-zh="构成">Composition</button><button type="button" class="pill" id="vSig" data-en="Tensor" data-zh="张量">Tensor</button><button type="button" class="pill" id="vField" data-en="Field 3D" data-zh="三维场">Field 3D</button><button type="button" class="pill" id="vSite" data-en="Site" data-zh="场地">Site</button><button type="button" class="pill" id="vGrid" data-en="Grid" data-zh="网格">Grid</button><button type="button" class="pill" id="vHab" data-en="Habitat" data-zh="栖息地">Habitat</button></div>
+  <span class="chipx src" id="srcChip"></span>
+  <span class="chipx"><span class="dot"></span><span data-en="Local · no network" data-zh="本地 · 无网络">Local · no network</span></span>
+  <button type="button" class="rnd" id="proofBtn" title="Cryptography · verify decision"></button>
+  <button class="rnd" id="roleBtn" type="button" aria-haspopup="dialog">Operator</button>
+  <button class="rnd" id="langBtn" type="button">中文</button>
+</div>
+
+<aside class="side glass" id="leftP">
+  <div class="hd"><h2 data-en="Safety layers" data-zh="安全层">Safety layers</h2>
+    <div class="cap" data-en="10 layers · select to inspect" data-zh="十层 · 选择查看">10 layers · select to inspect</div></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="ltab-safety" aria-selected="true" data-en="Safety" data-zh="安全">Safety</button>
+    <button role="tab" id="ltab-layers" aria-selected="false" data-en="Domains" data-zh="领域">Domains</button>
+    <button role="tab" id="ltab-site" aria-selected="false" data-en="Zones" data-zh="分区">Zones</button>
+  </nav>
+  <section class="pane" id="pane-safety"></section>
+  <section class="pane" id="pane-layers" hidden></section>
+  <section class="pane" id="pane-zones" hidden></section>
+</aside>
+
+<aside class="side glass" id="rightP">
+  <nav id="folders" aria-label="Folders"></nav>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-site" aria-selected="false" data-en="Import" data-zh="导入">Import</button><button role="tab" id="tab-verdict" aria-selected="true" data-en="Verdict" data-zh="判定">Verdict</button>
+    <button role="tab" id="tab-threat" aria-selected="false" data-en="Threats" data-zh="威胁">Threats</button>
+    <button role="tab" id="tab-run" aria-selected="false" data-en="Run" data-zh="运行">Run</button>
+    <button role="tab" id="tab-assets" aria-selected="false" data-en="Assets" data-zh="资产">Assets</button><button role="tab" id="tab-route" aria-selected="false" data-en="Route" data-zh="路线">Route</button><button role="tab" id="tab-habitat" aria-selected="false" data-en="Habitat" data-zh="栖息地">Habitat</button><button role="tab" id="tab-model" aria-selected="false" data-en="Model" data-zh="模型">Model</button><button role="tab" id="tab-field" aria-selected="false" data-en="Field" data-zh="现场">Field</button><button role="tab" id="tab-review" aria-selected="false" data-en="Review" data-zh="审查">Review</button><button role="tab" id="tab-learn" aria-selected="false" data-en="Principles" data-zh="原理">Principles</button><button role="tab" id="tab-test" aria-selected="false" data-en="Testfield" data-zh="测试场">Testfield</button><button role="tab" id="tab-impact" aria-selected="false" data-en="Impact" data-zh="影响">Impact</button>
+    <button role="tab" id="tab-chip" aria-selected="false" data-en="Chip" data-zh="芯片">Chip</button>
+    <button role="tab" id="tab-evidence" aria-selected="false" data-en="Cryptography" data-zh="密码学">Cryptography</button>
+    <button role="tab" id="tab-intent" aria-selected="false" data-en="Intent" data-zh="意图">Intent</button>
+    <button role="tab" id="tab-contest" aria-selected="false" data-en="Contest" data-zh="异议">Contest</button>
+    <button role="tab" id="tab-pilot" aria-selected="false" data-en="Pilot" data-zh="试点">Pilot</button>
+  </nav>
+  <section class="pane" id="pane-site" hidden></section>
+  <section class="pane" id="pane-threat" hidden></section>
+  <section class="pane" id="pane-verdict"></section>
+  <section class="pane" id="pane-run" hidden></section>
+  <section class="pane" id="pane-impact" hidden></section>
+  <section class="pane" id="pane-chip" hidden></section>
+  <section class="pane" id="pane-contest" hidden></section>
+  <section class="pane" id="pane-evidence" hidden></section>
+  <section class="pane" id="pane-intent" hidden></section>
+  <section class="pane" id="pane-pilot" hidden></section>
+  <section class="pane" id="pane-test" hidden></section>
+  <section class="pane" id="pane-learn" hidden></section>
+  <section class="pane" id="pane-review" hidden></section>
+  <section class="pane" id="pane-field" hidden></section>
+  <section class="pane" id="pane-assets" hidden></section>
+  <section class="pane" id="pane-route" hidden></section><section class="pane" id="pane-habitat" hidden></section><section class="pane" id="pane-model" hidden></section>
+</aside>
+
+<div class="hint" data-en="Drag to orbit · scroll to zoom · shift-drag to pan · click any node or zone" data-zh="拖动环绕 · 滚轮缩放 · Shift 拖动平移 · 点选任一节点或分区">Drag to orbit · scroll to zoom · shift-drag to pan · click any node or zone</div>
+
+<div class="time glass">
+  <button class="btn solid" id="playBtn" type="button" data-en="Play" data-zh="播放">Play</button>
+  <span class="clock" id="clock">t = 0.0 s</span>
+  <canvas id="strip" aria-label="Verdict timeline, click to move in time"></canvas>
+  <button class="btn small" id="nextBlock" type="button" data-en="Next block" data-zh="下一次阻止">Next block</button>
+  <div class="legend"><span><i style="background:var(--pass)"></i><span data-en="Pass" data-zh="通过">Pass</span></span><span><i style="background:var(--esc)"></i><span data-en="Escalate" data-zh="升级">Escalate</span></span><span><i style="background:var(--block)"></i><span data-en="Block" data-zh="阻止">Block</span></span><span><i style="background:transparent;border:1px dashed #6f6f77"></i><span data-en="Unknown" data-zh="未知">Unknown</span></span><span id="rowsLbl"></span></div>
+</div>
+<div id="roleModal" class="rmodal" role="dialog" aria-modal="true" aria-labelledby="rmTitle" hidden>
+  <div class="rm-card glass"><span class="cap" data-en="ÉTÈ studio" data-zh="ÉTÈ 工作室">ÉTÈ studio</span>
+    <h2 id="rmTitle" data-en="Who are you here as?" data-zh="您以什么身份进入？">Who are you here as?</h2>
+    <p data-en="Each role loads only what it needs. You can switch at any time from the top bar." data-zh="每个角色只加载所需内容。可随时在顶栏切换。">Each role loads only what it needs. You can switch at any time from the top bar.</p>
+    <button class="rm-item rm-case" id="mineCase" type="button"><b data-en="Replay the 30-second gap" data-zh="回放 30 秒空档">Replay the 30-second gap</b><span data-en="Synthetic mine · Operator view · What can the record tell us?" data-zh="合成矿区 · 运营方视图 · 记录能告诉我们什么？">Synthetic mine · Operator view · What can the record tell us?</span></button>
+    <div class="rm-list"></div></div></div>
+<div id="toast" role="status"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="audit-core.js"></script>
+<script src="basemaps.js"></script>
+<script src="assembly.js"></script>
+<script src="tensor-shell.js"></script>
+<script src="layers-framework.js"></script>
+<script src="relief.js"></script>
+<script src="port-node.js"></script>
+<script src="intent.js"></script>
+<script src="engine.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

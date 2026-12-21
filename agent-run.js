@@ -37,10 +37,12 @@ const ETE_AGENT = (() => {
     else events = t.split(/\r?\n/).filter(l => l.trim()).map((l, i) => { try { return JSON.parse(l) } catch (e) { throw new Error('Line ' + (i + 1) + ' is not JSON') } })
     if (!Array.isArray(events) || !events.length) throw new Error('No events found. Expected the output of noca-agent events.')
     /* accept {seq, kind, data} (agent store) and {type: "audit", ts, data} (CLI log view) */
-    return events.map((e, i) => {
-      const kind = e.kind || e.type || '', d = e.data || {}
-      return {seq: e.seq ?? i + 1, kind, event: kind === 'audit' ? d.event : kind, ts: d.timestamp || e.ts || e.timestamp || null, d}
+    const out = events.map((e, i) => {
+      const kind = (e && (e.kind || e.type)) || '', d = (e && e.data) || {}
+      return {seq: e && e.seq != null ? e.seq : i + 1, kind, event: kind === 'audit' ? d.event : kind, ts: d.timestamp || (e && (e.ts || e.timestamp)) || null, d}
     })
+    if (!out.some(e => e.kind)) throw new Error('No NOCA events found: each event needs a "kind" (or "type") and "data". Expected the output of noca-agent events.')
+    return out
   }
 
   const hostOk = (h, scope) => scope.allowed_hosts.some(a => h === a || h.endsWith('.' + a))
