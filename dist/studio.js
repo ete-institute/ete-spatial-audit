@@ -1339,7 +1339,7 @@ function panePilot(){
    <p>${L('What you bring at each step and what you get back. Raw coordinates and floor plans stay on your side throughout.','每一步您提供什么、得到什么。原始坐标与平面图始终留在您这一方。')}</p>
    ${ph.map(([n,t,items]) => `<div class="phase"><span class="cap">${n}</span><b>${t}</b><ul>${items.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('')}
    <p class="note">${L('Contact','联系')}: partnership@etespatial.com</p>
-   <p class="note">${L('ÉTÉ SPATIAL LTD · Company No. 17556437','ÉTÉ SPATIAL LTD · 公司编号 17556437')}</p>`;
+   <p class="note">${L('ÉTÈ SPATIAL LTD · Company No. 17556437','ÉTÈ SPATIAL LTD · 公司编号 17556437')}</p>`;
 }
 
 function inspector(){

@@ -83,4 +83,4 @@ Use **Load your site** in the monitor: a GeoJSON of zones and a CSV of positions
 
 `main` holds the source. The `gh-pages` branch holds a copy of `dist`, which is the live site. Run `node test.mjs` first. See [Publishing](docs/REFERENCE.md#publishing).
 
-ÉTÉ SPATIAL LTD · Company No. 17556437
+ÉTÈ SPATIAL LTD · Company No. 17556437

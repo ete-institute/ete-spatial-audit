@@ -164,4 +164,4 @@ Run `node test.mjs`, then `node package.mjs --site` to refresh the offline packa
 - **Live calculation.** In the site view, each moment's verdict is shown term by term for the selected machine: c_i = ±sd_i(x) − r − d_i per rule, then BLOCK if c < 0, ESCALATE if c < band, else PASS, and the worst over i. A missing position shows UNKNOWN.
 - **The intent form for mathematicians.** Beside the form: F(x,y,z) = Σ w_k a_k(x) b_k(y) c_k(z) with Gaussian factors, the rank, the threshold τ, every term's weight, centre and width, and F evaluated under the cursor with its three largest terms. The axes are labelled with their 0 and 1.
 
-ÉTÉ SPATIAL LTD, Company No. 17556437.
+ÉTÈ SPATIAL LTD, Company No. 17556437.
