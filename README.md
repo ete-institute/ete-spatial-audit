@@ -1,12 +1,42 @@
-# ÉTÈ Spatial · Coupling Space Studio
+# ÉTÈ Spatial · Site safety audit
 
-Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS. There is no build step. Every script ships in `dist`, including three.js r128 in `dist/vendor` (MIT, see `three.LICENSE`) and the map data in `dist/basemaps.js`, so the studio loads and runs with no network.
+Open `dist/index.html` directly in a modern browser, or serve `dist` over HTTPS. There is no build step and no network: every script ships in `dist`.
 
-Run `node test.mjs` with Node 24. It runs the studio's own site, geometry, run and import code, plus the audit core and the intent analysis, with no browser.
+The app has three pages, which share one verdict engine (`dist/engine.js`), so they always agree:
+
+| Page | For | What it shows |
+|---|---|---|
+| `index.html` · **Site safety monitor** | Site supervisors, safety managers, port and terminal operators | A plain 2D plan, the status now, what each machine should do and why, an alarm log, the rules with their sources, and a report with signed evidence |
+| `studio.html` · **3D research studio** | Engineers, reviewers, researchers | Everything in this README below: 3D views, intent analysis, cryptography, safety layers, testfield, principles |
+| `agent-run.html` · **Agent runs** | Teams running computer-use agents | The same checks on an NVIDIA NOCA event log (see below) |
+
+Run `node test.mjs` with Node 24. It runs the engine, the studio's import and evidence code, the audit core, the intent analysis and the agent-run checks, with no browser.
+
+## Site safety monitor
+
+Pick a site in the top bar, or **Load your site** with a GeoJSON of zones and a CSV of positions (formats below). Move through time with the slider, the step buttons or **Previous alarm / Next alarm**; nothing plays by itself. The link in the address bar (`#site=mine-gap&time=53`) reopens the same moment.
+
+- **Status:** the worst state on site at this moment, and how many machines are in each.
+- **Four states**, in plain words, with the evidence code used in exports:
+
+  | Shown as | Code | Meaning | Action |
+  |---|---|---|---|
+  | Clear | PASS | Outside every rule's warning band | Continue |
+  | Warning | ESCALATE | Inside a rule's warning band | Slow down; the supervisor decides |
+  | Stop | BLOCK | Over a rule's line | Stop before the line |
+  | No data | UNKNOWN | No position, so no rule can be checked | Treat as unsafe; never counted as clear |
+
+- **Machines:** each machine's state, the nearest rule, the margin in metres and the action. Click a machine or a zone, on the map or in the table, for a sentence that says what is happening, the rule's numbers and where the rule comes from (law, site document, or assumed and still to confirm).
+- **While a machine is silent** the map shows it at its last fix, with a dashed circle of where it could be by now (1.25 × its fastest observed speed × the time since). The text names any keep-out zone the circle reaches. In the mine example this first happens at 53 s.
+- **Alarm log:** every change of state per machine, for escape routes and for layout checks. Click a row to jump there; download it as CSV.
+- **Rules:** every zone, hazard and layout distance with its setback, warning band, the machines it applies to and its citation.
+- **Report:** time in each state per machine, and **Download signed evidence**. It writes the same `ete.evidence.v1` file as the studio's Cryptography pane, and **Check an evidence file** runs the same check (see Evidence below).
+
+Old studio links (`#rogue`, `#intent`, `#topos`, `#proof`, `?t=`) open `studio.html`.
 
 ## Replay the 30-second gap
 
-Open `dist/index.html#rogue` or choose **Replay the 30-second gap** in the role picker. The link opens the synthetic mine in the Threats pane at 50 seconds. The pane also accepts imported position tracks for operators and edge engineers. The Studio keeps the selected role preference for ordinary visits.
+Open `dist/studio.html#rogue` or choose **Replay the 30-second gap** in the role picker. The link opens the synthetic mine in the Threats pane at 50 seconds. The pane also accepts imported position tracks for operators and edge engineers. The Studio keeps the selected role preference for ordinary visits.
 
 **Received so far** uses only samples and machine reports timestamped through the clock. The timeline shows sample ticks and shades detected gaps. The rest of the studio illustrates the full file and may interpolate positions. **Whole record** uses the entire track and restores the decision timeline. Select a timestamp to resume the receiver view.
 
@@ -21,7 +51,7 @@ Open `dist/index.html#rogue` or choose **Replay the 30-second gap** in the role 
 
 The receiver uses sample timestamps as arrival times with no allowance for network delay. The track does not authenticate sensor state, human presence or instructions. The same observations are compatible with multiple actors. The replay is synthetic and read-only.
 
-## Using the studio
+## Using the 3D research studio
 
 When the studio opens, you choose a role: Operator, Public authority, Civic auditor or Edge engineer. The role decides which panes load. Operators and engineers can review individual machines in Threats. Authorities and civic auditors see machines only as movement density. The Intent pane is available to operators, authorities and engineers. You can switch role at any time from the top bar.
 
@@ -86,7 +116,7 @@ Put no secrets or personal data in samples.
 
 ## Computer-use agent runs (NVIDIA NOCA)
 
-Open `dist/agent-run.html`, or **Import › Open the agent-run audit** in the studio, to audit a run of an agent that drives a desktop, browser and terminal. The page reads the event log of [NVIDIA NOCA](https://github.com/NVIDIA/NOCA) (Apache-2.0), NVIDIA's open toolkit for computer-use agents on isolated machines. Export a task with:
+Open `dist/agent-run.html` (**Agent runs** in the monitor's top bar, or **Import › Open the agent-run audit** in the studio) to audit a run of an agent that drives a desktop, browser and terminal. The page reads the event log of [NVIDIA NOCA](https://github.com/NVIDIA/NOCA) (Apache-2.0), NVIDIA's open toolkit for computer-use agents on isolated machines. Export a task with:
 
 ```sh
 noca-agent --state-dir ./agent-state events --task-id ID --after 0 --limit 1000 > events.json
@@ -124,7 +154,7 @@ This proves completeness only up to the last receipt, and only if the receipts w
 
 ## Intent
 
-Open `dist/index.html?t=53#intent`, `#topos` or `#proof` for direct access to the mine case. The Intent pane asks whether an outcome was part of a plan. Its checks follow Bratman's planning theory, and stated reasons follow Anscombe. A plan shows up as:
+Open `dist/studio.html?t=53#intent`, `#topos` or `#proof` for direct access to the mine case. The Intent pane asks whether an outcome was part of a plan. Its checks follow Bratman's planning theory, and stated reasons follow Anscombe. A plan shows up as:
 
 - one act setting up another (means-end)
 - a step taken soon after (timing lead)
@@ -155,7 +185,7 @@ Run `node test.mjs`, then `node package.mjs --site` to refresh the offline packa
 
 `main` holds the source. The `gh-pages` branch holds only the contents of `dist`. Run `node test.mjs` before publishing. To make the release commit, run `git subtree split --prefix=dist main`, then publish that commit to `gh-pages`.
 
-`node package.mjs` rebuilds two copies outside the repository, in the parent folder: the single-file app (`ETE-Spatial-Audit.html`) and a ZIP of `dist`. Keep imported records, exports and review notes out of the repository.
+`node package.mjs` rebuilds two copies outside the repository, in the parent folder: the single-file 3D studio (`ETE-Spatial-Audit.html`) and a ZIP of `dist` with all three pages. Keep imported records, exports and review notes out of the repository.
 
 ---
 

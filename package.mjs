@@ -5,8 +5,8 @@ import {execFileSync} from 'node:child_process'
 import {Script} from 'node:vm'
 import assert from 'node:assert/strict'
 const read = name => readFileSync('./dist/' + name, 'utf8')
-const SCRIPTS = ['vendor/three.min.js', 'audit-core.js', 'basemaps.js', 'assembly.js', 'tensor-shell.js', 'layers-framework.js', 'relief.js', 'port-node.js', 'intent.js', 'studio.js']
-let app = read('index.html').replace('<link rel="stylesheet" href="app.css">', () => '<style>' + read('app.css') + '</style>')
+const SCRIPTS = ['vendor/three.min.js', 'audit-core.js', 'basemaps.js', 'assembly.js', 'tensor-shell.js', 'layers-framework.js', 'relief.js', 'port-node.js', 'intent.js', 'engine.js', 'studio.js']
+let app = read('studio.html').replace('<link rel="stylesheet" href="app.css">', () => '<style>' + read('app.css') + '</style>')
 for (const n of SCRIPTS){
   const code = read(n)
   assert(!/<\/script/i.test(code), n + ' contains </script')
@@ -29,8 +29,8 @@ if (process.argv.includes('--site')) {
   const target = resolve('../etespatial/audit')
   const home = readFileSync('../etespatial/index.html', 'utf8')
   assert(home.includes('href="audit/index.html#rogue"'), 'Missing audit link in site homepage')
-  mkdirSync(resolve(target, 'vendor'), {recursive:true})
-  for (const name of ['index.html','app.css',...SCRIPTS,'vendor/three.LICENSE']) {
+  mkdirSync(resolve(target, 'vendor'), {recursive:true}); mkdirSync(resolve(target, 'samples'), {recursive:true})
+  for (const name of ['index.html','studio.html','app.css','console.css','console.js','agent-run.html','agent-run.js','samples/noca-events-synthetic.js',...SCRIPTS,'vendor/three.LICENSE']) {
     const file = resolve(target, name)
     copyFileSync(resolve('dist', name), file)
     assert.equal(readFileSync(file, 'utf8'), read(name))

@@ -14,10 +14,10 @@ export async function minePreview(){
   const context=createContext({crypto,performance,TextEncoder,TextDecoder,console})
   const run=code=>runInContext(code,context)
   run(read('audit-core.js'))
+  run(read('engine.js'))
   run(part('"use strict";','/* ───────────────────────── 3D coupling space'))
   run(part('function sigStatic()', 'function sigGrid('))
   run(part('function tensorProfile(', 'const assembled='))
-  run(part('const fmtT =','\n'))
   run(read('intent.js'))
   return run(`(async()=>{
     S.site=prepare(MINE_GAP_SITE)

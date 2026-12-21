@@ -1,20 +1,14 @@
 // Node 24: node test.mjs
-// Runs the studio's own geometry, run, site and import code (extracted from dist/studio.js, no browser or WebGL)
+// Runs the studio's own geometry, run, site and import code (in dist/engine.js, no browser or WebGL)
 // with the audit core and the intent analysis, and checks the fail-safe, gap, evidence-chain and intent behaviour.
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 const read = name => readFileSync(new URL('./dist/' + name, import.meta.url), 'utf8')
-const studio = read('studio.js')
-const between = (from, to) => { const a = studio.indexOf(from), b = studio.indexOf(to, a); assert(a >= 0 && b > a, 'missing ' + from); return studio.slice(a, b) }
-const upTo = (from, endLine) => { const a = studio.indexOf(from); assert(a >= 0, 'missing ' + from); const b = studio.indexOf(endLine, a); return studio.slice(a, b + endLine.length) }
 const context = vm.createContext({console, crypto, TextEncoder, TextDecoder, assert, structuredClone, performance})
 vm.runInContext(read('audit-core.js'), context, {filename: 'audit-core.js'})
 vm.runInContext(read('basemaps.js'), context, {filename: 'basemaps.js'})
-vm.runInContext(studio.slice(0, studio.indexOf('/* kernel time')), context, {filename: 'studio.js (sites, geometry, run)'})
-vm.runInContext(upTo('function basemapOf(site){', '  return site; }'), context, {filename: 'studio.js (prepare)'})
-vm.runInContext(between('const TPL_GEO', 'function situations') , context, {filename: 'studio.js (import)'})
-vm.runInContext(studio.slice(studio.indexOf('const fmtT ='), studio.indexOf('\n', studio.indexOf('const fmtT ='))) + '\nvar S = {site:null, run:null, t:0};', context)
+vm.runInContext(read('engine.js') + '\nvar S = {site:null, run:null, t:0};', context, {filename: 'engine.js'})
 vm.runInContext(read('intent.js'), context, {filename: 'intent.js'})
 
 await vm.runInContext(`(async () => {
@@ -226,6 +220,16 @@ console.log('Passed mine preview, shell, Topos and paused selection checks')
   assert(Ly.downstream('perception').includes('envelope'))
   console.log('Passed tensor form and control-loop layer checks')
 }
+
+// the operator console writes the same evidence file the studio checks
+await vm.runInContext(`(async () => {
+  const s = prepare(structuredClone(SITES.find(x => x.id === 'mine-gap'))), run = runSite(s)
+  const E = await evidenceOf(s, run, await rulePackHashOf(s)), b = bundleOf(s, E)
+  const [ok] = await verifyBundle(JSON.stringify(b)); assert(ok, 'console bundle verifies')
+  assert.equal(b.records.filter(r => r.verdict === 'UNKNOWN').length, 29)
+  b.records[45].verdict = 'PASS'; assert.equal((await verifyBundle(JSON.stringify(b)))[0], false)
+  console.log('Passed console evidence checks')
+})()`, context)
 
 // computer-use agent runs (NVIDIA NOCA event logs): decisions, intent checks and evidence
 {
