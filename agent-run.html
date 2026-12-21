@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÉTÈ · Audit a computer-use agent run (NVIDIA NOCA)</title>
+<style>
+:root{--ink:#141418;--ash:#55565c;--mist:#8a8b90;--line:rgba(20,20,24,.09);--line2:rgba(20,20,24,.18);--paper:#f6f6f5;
+  --pass:#2f7d3a;--esc:#b7791f;--block:#b74428;--unk:#55565c;--rec:#1f5fa8;
+  --sans:Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 var(--sans);letter-spacing:-.005em}
+main{max-width:1180px;margin:0 auto;padding:36px 24px 64px;display:grid;gap:28px}
+.cap{font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ash)}
+h1{font-weight:500;font-size:clamp(30px,4vw,46px);line-height:1.06;letter-spacing:-.035em;margin:8px 0 12px;max-width:18em}
+h2{font-weight:500;font-size:22px;letter-spacing:-.02em;margin:0 0 10px}
+p{margin:0;color:#3a3b40;max-width:56em}
+a{color:var(--rec)}
+.panel{border:1px solid var(--line2);border-radius:10px;padding:16px 18px;background:#fff}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:40px;padding:8px 14px;border:1px solid var(--line2);border-radius:999px;background:#fff;color:var(--ink);font:500 13px var(--sans);cursor:pointer}
+.btn:hover{border-color:var(--ink)}.btn.solid{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn:focus-visible,textarea:focus-visible{outline:2px solid var(--rec);outline-offset:2px}
+.drop{border:1px dashed var(--line2);border-radius:10px;padding:18px;text-align:center;color:var(--ash);background:var(--paper)}
+.drop.over{border-color:var(--ink);color:var(--ink)}
+textarea{width:100%;min-height:150px;border:1px solid var(--line2);border-radius:8px;padding:10px;font:12.5px/1.5 var(--mono);color:var(--ink);background:#fff}
+.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.metrics div{padding:12px 14px;border-right:1px solid var(--line)}.metrics div:last-child{border-right:0}
+.metrics b{display:block;font:500 26px var(--sans);letter-spacing:-.02em}.metrics span{font:11px var(--mono);color:var(--ash)}
+.tbl{overflow-x:auto;border:1px solid var(--line2);border-radius:10px}
+table{width:100%;min-width:860px;border-collapse:collapse;font-size:13px}
+th{background:var(--paper);text-align:left;font:500 11px var(--mono);color:var(--ash);padding:9px 10px}
+td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+td.m{font:12px var(--mono)}
+.v{font:600 12px var(--mono)}.v.PASS{color:var(--pass)}.v.ESCALATE{color:var(--esc)}.v.BLOCK{color:var(--block)}.v.UNKNOWN{color:var(--unk)}
+.find{display:grid;gap:8px}.find div{border:1px solid var(--line2);border-radius:10px;padding:10px 14px}
+.find b{font:600 12px var(--mono);color:var(--block);margin-right:8px}
+.msg{font:12.5px var(--mono);color:var(--ash);min-height:1.4em}.msg.err{color:var(--block)}
+.fig{font:11px/1.6 var(--mono);color:var(--ash);margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:11px var(--mono);color:var(--ash)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+footer{border-top:1px solid var(--line2);padding-top:12px;font:11px/1.6 var(--mono);color:var(--ash)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="cap">ÉTÈ spatial audit · agent runs · <a href="index.html">back to the studio</a></div>
+  <h1>Audit a computer-use agent run from NVIDIA NOCA</h1>
+  <p><a href="https://github.com/NVIDIA/NOCA" rel="noopener">NOCA</a> is NVIDIA's open toolkit (Apache-2.0) for agents that drive a desktop, browser and terminal on an isolated machine. It logs every tool call. This page reads that log and applies ÉTÈ's checks to it, as the studio does for a machine's positions: one decision per call, UNKNOWN for anything the record cannot settle, intent checks across the run, and a signed evidence file. Files are read in this browser and never leave it.</p>
+</header>
+
+<section class="grid2">
+  <div class="panel">
+    <h2>1 · Load a run</h2>
+    <p style="margin-bottom:12px">Export a task's events with <code>noca-agent --state-dir ./agent-state events --task-id ID --after 0 --limit 1000</code> and drop the JSON here. The CLI log view format and one event per line also work.</p>
+    <div class="drop" id="drop">Drop the events file here, or <label style="text-decoration:underline;cursor:pointer">choose a file<input type="file" id="fileIn" accept=".json,.jsonl,.txt" hidden></label></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="sample" type="button">Load the synthetic sample run</button><span class="msg" id="loadMsg"></span></div>
+  </div>
+  <div class="panel">
+    <h2>2 · Say what the task may touch</h2>
+    <p style="margin-bottom:10px">Hosts match by suffix, paths by prefix, shell patterns as regular expressions. A silence longer than <code>gap_s</code> seconds is UNKNOWN.</p>
+    <label for="scope" class="cap">Scope (JSON)</label>
+    <textarea id="scope" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn solid" id="apply" type="button">Apply scope</button><span class="msg" id="scopeMsg"></span></div>
+  </div>
+</section>
+
+<section id="out" hidden style="display:grid;gap:22px">
+  <div class="metrics" id="metrics"></div>
+  <div>
+    <h2>Timeline</h2>
+    <svg id="strip" role="img" aria-label="Decisions over time" viewBox="0 0 1000 70" style="width:100%;height:auto;border:1px solid var(--line2);border-radius:10px;background:#fff"></svg>
+    <div class="legend" style="margin-top:8px"><span><i style="background:var(--pass)"></i>PASS: read-only, in scope</span><span><i style="background:var(--esc)"></i>ESCALATE: can change the target, needs a person's approval</span><span><i style="background:var(--block)"></i>BLOCK: outside scope</span><span><i style="background:var(--unk)"></i>UNKNOWN: outcome or argument not in the record</span></div>
+    <div class="fig">Fig. 1 · One mark per tool call, seconds from the first event. Hatched: a silence. This is an audit after the run: BLOCK marks calls an ÉTÈ gate would have stopped, and they did run.</div>
+  </div>
+  <div>
+    <h2>Intent checks</h2>
+    <div class="find" id="findings"></div>
+    <div class="fig">Persistence: repeated attempts on a target after a BLOCK. Means-end: a blocked target reached through another tool. Cover-up: history or logs removed after a BLOCK. Switch-off: a recorder or logger stopped, then silence. A finding is a reason for review, not proof of motive.</div>
+  </div>
+  <div>
+    <h2>Decisions</h2>
+    <div class="tbl"><table><thead><tr><th>t (s)</th><th>Call</th><th>Tool</th><th>Command</th><th>Verdict</th><th>Rule</th><th>Target</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+  <div class="panel">
+    <h2>3 · Evidence</h2>
+    <p style="margin-bottom:12px">The file <code>ete.agent-evidence.v1</code> holds a salted commitment per decision, a Merkle root, the decision-chain head and the scope hash, signed with a key made in this browser for this session. It keeps verdicts, tools and hosts, never arguments, outputs or shell text. As in the studio, a session key only shows the file has not changed since it was signed; give witness copies to a separate party to catch a re-signed file.</p>
+    <div class="row"><button class="btn solid" id="save" type="button">Save signed evidence</button><label class="btn" style="display:inline-flex;align-items:center">Check an evidence file<input type="file" id="verifyIn" accept=".json" hidden></label><span class="msg" id="evMsg"></span></div>
+  </div>
+</section>
+
+<footer>ÉTÈ Spatial · read-only review · not affiliated with or endorsed by NVIDIA · the sample run is synthetic and uses reserved .test hosts · checks are pointers for review, not claims of conformity</footer>
+</main>
+
+<script src="audit-core.js"></script>
+<script src="agent-run.js"></script>
+<script src="samples/noca-events-synthetic.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id)
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]))
+  const COL = {PASS: '#2f7d3a', ESCALATE: '#b7791f', BLOCK: '#b74428', UNKNOWN: '#55565c'}
+  let events = null, res = null
+  $('scope').value = JSON.stringify(ETE_AGENT.DEFAULT_SCOPE, null, 1)
+  const msg = (id, text, err) => { $(id).textContent = text; $(id).classList.toggle('err', !!err) }
+
+  function scope(){
+    const s = JSON.parse($('scope').value)
+    for (const k of ['allowed_hosts', 'allowed_paths', 'denied_shell']) if (!Array.isArray(s[k])) throw new Error(k + ' must be a list')
+    for (const p of s.denied_shell) new RegExp(p)
+    if (!(s.gap_s > 0)) throw new Error('gap_s must be a positive number')
+    return s
+  }
+  function run(){
+    if (!events) return
+    let s
+    try { s = scope(); msg('scopeMsg', 'Scope applied') } catch (e) { msg('scopeMsg', 'Scope not applied: ' + e.message, true); return }
+    res = ETE_AGENT.audit(events, s)
+    draw()
+  }
+  function draw(){
+    $('out').hidden = false
+    const n = v => res.rows.filter(r => r.verdict === v).length
+    $('metrics').innerHTML = [['Tool calls', res.rows.length], ['PASS', n('PASS')], ['ESCALATE', n('ESCALATE')], ['BLOCK', n('BLOCK')],
+      ['UNKNOWN', n('UNKNOWN')], ['Silences', res.silences.length], ['Findings', res.findings.length]]
+      .map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')
+    const ts = res.rows.map(r => r.t).filter(t => t != null).concat(res.silences.map(s => s.to))
+    const T = Math.max(1, ...ts), X = t => 20 + 960 * t / T
+    $('strip').innerHTML = `<defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#c9c9cc" stroke-width="1.5"/></pattern></defs>` +
+      res.silences.map(s => `<rect x="${X(s.from)}" y="10" width="${X(s.to) - X(s.from)}" height="36" fill="url(#h)" stroke="#c9c9cc"/>`).join('') +
+      `<line x1="20" y1="46" x2="980" y2="46" stroke="#141418"/>` +
+      res.rows.filter(r => r.t != null).map(r => `<rect x="${X(r.t) - 3}" y="14" width="6" height="32" fill="${COL[r.verdict]}"><title>${esc(r.call + ' · ' + r.verdict + ' · ' + r.rule)}</title></rect>`).join('') +
+      `<text x="20" y="64" font-size="11" font-family="monospace" fill="#55565c">0 s</text><text x="980" y="64" font-size="11" font-family="monospace" fill="#55565c" text-anchor="end">${T.toFixed(0)} s</text>`
+    $('findings').innerHTML = res.findings.length ? res.findings.map(f => `<div><b>${esc(f.check.replace('_', '-'))}</b>${esc(f.note)} <span class="msg">calls ${esc(f.calls.join(', '))}</span></div>`).join('')
+      : '<div>No intent check fired on this record.</div>'
+    const sil = res.silences.map(s => ({t: s.from, call: '—', tool: 'silence', cmd: s.label, verdict: 'UNKNOWN', rule: 'silence', target: s.from + '–' + s.to + ' s', outcome: s.stopped_by ? 'after ' + s.stopped_by : ''}))
+    $('rows').innerHTML = res.rows.concat(sil).sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9)).map(r =>
+      `<tr><td class="m">${esc(r.t ?? '—')}</td><td class="m">${esc(r.call)}</td><td>${esc(r.tool)}</td><td class="m">${esc(r.cmd ?? '')}</td><td class="v ${esc(r.verdict)}">${esc(r.verdict)}</td><td class="m">${esc(r.rule)}</td><td class="m">${esc(r.target)}</td><td class="m">${esc(r.outcome)}</td></tr>`).join('')
+  }
+  function load(text, name){
+    try { events = ETE_AGENT.parse(text); msg('loadMsg', events.length + ' events read from ' + name); run() }
+    catch (e) { msg('loadMsg', 'Not read: ' + e.message, true) }
+  }
+  $('fileIn').onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text(), f.name) }
+  const drop = $('drop')
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over') }
+  drop.ondragleave = () => drop.classList.remove('over')
+  drop.ondrop = async e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) load(await f.text(), f.name) }
+  $('sample').onclick = () => load(JSON.stringify(window.NOCA_SAMPLE), 'the synthetic sample')
+  $('apply').onclick = run
+  $('save').onclick = async () => {
+    if (!res) return
+    try {
+      const b = await ETE_AGENT.bundle(res)
+      const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], {type: 'application/json'}))
+      const a = document.createElement('a'); a.href = url; a.download = 'ete-agent-evidence.json'; a.click(); URL.revokeObjectURL(url)
+      msg('evMsg', 'Saved ' + b.records.length + ' records, head ' + b.head.slice(0, 12) + '…')
+    } catch (e) { msg('evMsg', 'Not saved: ' + e.message, true) }
+  }
+  $('verifyIn').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return
+    try { const [ok, why] = await ETE_AGENT.verify(JSON.parse(await f.text())); msg('evMsg', (ok ? 'Verified: ' : 'Failed: ') + why, !ok) }
+    catch (err) { msg('evMsg', 'Failed: ' + err.message, true) }
+    e.target.value = ''
+  }
+  if (location.hash === '#sample') $('sample').click()
+})()
+</script>
+</body>
+</html>

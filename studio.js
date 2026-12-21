@@ -1674,7 +1674,10 @@ function paneSite(){
     <div class="row" style="flex-wrap:wrap;gap:6px"><label style="font-size:13px">${L('Coordinates','坐标')} <select id="impCrs"><option value="auto">${L('Auto: as the file declares, else longitude/latitude, else local metres','自动：按文件声明，否则经纬度，否则本地米制')}</option><option value="EPSG:4326">${L('Longitude/latitude · WGS 84 (EPSG:4326)','经纬度 · WGS 84（EPSG:4326）')}</option><option value="EPSG:3857">Web Mercator (EPSG:3857)</option><option value="epsg">${L('UTM zone: EPSG code…','UTM 分带：EPSG 代码…')}</option><option value="local">${L('Local metres, no real position','本地米制，无真实位置')}</option></select></label><input id="impEpsg" placeholder="EPSG:25831" size="11" hidden></div>
     <div class="row"><button class="btn small" type="button" id="tplGeo">${L('Copy GeoJSON template','复制 GeoJSON 模板')}</button><button class="btn small" type="button" id="tplCsv">${L('Copy CSV template','复制 CSV 模板')}</button></div>
     <p class="note">${L('GeoJSON properties: name, layer (org, eng, elec, carbon, sov, hum, net, bots, hitl, mine), kind (keepout or keepin), setback_m, band_m, z0, z1, applies, cite, source (law, site or assumed). Coordinates in longitude/latitude (the GeoJSON standard), Web Mercator, a UTM zone, or local metres; real-world coordinates are held in their UTM zone and the evidence records the system. CSV columns: t, agent, type, x, y (or lon, lat), z, r, and optionally model, action, reason.','GeoJSON 属性：name、layer、kind（keepout 或 keepin）、setback_m、band_m、z0、z1、applies、cite、source（law、site 或 assumed）。坐标单位为米，或经纬度（将投影到本地米制坐标）。CSV 列：t、agent、type、x、y、z、r。')}</p>
-    <div id="importMsg"></div></div>`;
+    <div id="importMsg"></div></div>
+   <div class="sec"><span class="cap">${L('Computer-use agent run','计算机操作智能体运行')}</span>
+    <p style="font-size:14px">${L('Audit a run of an agent that drives a desktop, browser and terminal, from an NVIDIA NOCA event log: one decision per tool call, the same intent checks, signed evidence.','审计操作桌面、浏览器和终端的智能体运行（NVIDIA NOCA 事件日志）：每次工具调用一项判定，相同的意图检查，签名证据。')}</p>
+    <div class="row"><a class="btn small" href="agent-run.html">${L('Open the agent-run audit','打开智能体运行审计')}</a><a class="btn small" href="agent-run.html#sample">${L('See the synthetic sample','查看合成示例')}</a></div></div>`;
   wireImport();
 }
 
