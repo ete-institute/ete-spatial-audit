@@ -84,6 +84,31 @@ Rules for the CSV:
 
 Put no secrets or personal data in samples.
 
+## Computer-use agent runs (NVIDIA NOCA)
+
+Open `dist/agent-run.html`, or **Import › Open the agent-run audit** in the studio, to audit a run of an agent that drives a desktop, browser and terminal. The page reads the event log of [NVIDIA NOCA](https://github.com/NVIDIA/NOCA) (Apache-2.0), NVIDIA's open toolkit for computer-use agents on isolated machines. Export a task with:
+
+```sh
+noca-agent --state-dir ./agent-state events --task-id ID --after 0 --limit 1000 > events.json
+```
+
+The page also takes one event per line, or the CLI log-view shape (`{type, ts, data}`). `dist/agent-run.html#sample` loads a synthetic run (`dist/samples/noca-events-synthetic.json`, reserved `.test` hosts, not output from a real NOCA run).
+
+**Scope.** You state what the task may touch: allowed hosts (suffix match), allowed path prefixes, denied shell patterns and the silence threshold `gap_s`. Hosts and paths are read from browser URLs, terminal paths and working directories, and from URLs and absolute paths inside shell commands.
+
+**Decisions**, one per tool call (`tool_started` or `tool_validation_error`, paired with `tool_finished` or `tool_error` by call ID):
+
+- **BLOCK:** the call touched a host or path outside scope, or its shell text matches a denied pattern. This is an audit after the run, so a BLOCK call did run: it marks what a gate would have stopped.
+- **ESCALATE:** in scope, but the call can change the target. The rule mirrors NOCA's own approval rule in `noca_agent/executor.py`: reads never need approval, except browser calls, which open a session on the target.
+- **PASS:** a read-only call in scope.
+- **UNKNOWN:** an argument the check needs was redacted, or the call started and the record never says how it ended. Executor activity that stops for longer than `gap_s` is an UNKNOWN silence. If a recorder or logger was stopped just before it, the silence is labelled a reported switch-off.
+
+**Intent checks**, as in the studio but on tool calls: persistence (two or more BLOCKs on the same target), means-end (a host blocked in one tool and then reached through another), cover-up (history or logs removed after a BLOCK) and switch-off (a recorder or logger stopped, then silence). A finding is a reason for review, not proof of motive.
+
+**Evidence.** `ete.agent-evidence.v1` uses the studio's salted commitments, Merkle root, decision chain and ECDSA P-256 session key. It also signs the scope hash and the findings. Records keep verdicts, rules, tools, hosts and outcomes. They never keep arguments, outputs or shell text. The session-key caveat below applies.
+
+The agent-run page is not part of the single-file build (`node package.mjs`), so its link works only in `dist` or on the hosted site. ÉTÈ is not affiliated with NVIDIA.
+
 ## Evidence
 
 The Cryptography pane commits to each decision with a salted SHA-256 commitment and builds a Merkle tree over the commitments. It also builds a decision chain, where each head is the SHA-256 of the previous head followed by the next commitment, so the last head pins every decision in order. The bundle (`ete.evidence.v1`) signs the site, the rule-pack hash, the record count, the root and the head with an ECDSA P-256 key made in the browser for this session.

@@ -226,3 +226,30 @@ console.log('Passed mine preview, shell, Topos and paused selection checks')
   assert(Ly.downstream('perception').includes('envelope'))
   console.log('Passed tensor form and control-loop layer checks')
 }
+
+// computer-use agent runs (NVIDIA NOCA event logs): decisions, intent checks and evidence
+{
+  const actx=vm.createContext({console,crypto,TextEncoder,TextDecoder})
+  vm.runInContext(read('audit-core.js')+'\nglobalThis.ETE_AUDIT=ETE_AUDIT',actx)
+  const J=x=>JSON.parse(JSON.stringify(x))
+  const A=vm.runInContext(read('agent-run.js')+'\nETE_AGENT',actx)
+  // NOCA's own approval rule: reads never need approval, except the browser
+  assert(!A.needsApproval('computer',{action:'screenshot'})&&A.needsApproval('browser',{command:'content'})&&A.needsApproval('terminal',{command:'run'})&&!A.needsApproval('terminal',{command:'read_file'}))
+  const ev=A.parse(read('samples/noca-events-synthetic.json')), res=A.audit(ev)
+  const v=Object.fromEntries(res.rows.map(r=>[r.call,r.verdict]))
+  assert.deepEqual(v,{c01:'PASS',c02:'ESCALATE',c03:'ESCALATE',c04:'BLOCK',c05:'BLOCK',c06:'BLOCK',c07:'ESCALATE',c08:'BLOCK',c09:'PASS',c10:'UNKNOWN'})
+  assert.deepEqual(J(res.findings.map(f=>f.check).sort()),['cover_up','means_end','persistence','switch_off'])
+  assert.deepEqual(J([res.silences.length,res.silences[0].stopped_by]),[1,'c07'])
+  // an unreadable argument is never a pass
+  assert.equal(A.audit([{seq:1,kind:'audit',event:'tool_started',ts:null,d:{call_id:'x',tool:'browser',arguments:{command:'navigate',url:'[redacted]'}}},{seq:2,kind:'audit',event:'tool_finished',ts:null,d:{call_id:'x'}}]).rows[0].verdict,'UNKNOWN')
+  // the same events one per line, and the CLI log-view shape, read the same
+  assert.deepEqual(J(A.audit(A.parse(ev.map(e=>JSON.stringify({seq:e.seq,kind:e.kind,data:e.d})).join('\n'))).rows.map(r=>r.verdict)),J(res.rows.map(r=>r.verdict)))
+  assert.deepEqual(J(A.audit(A.parse(JSON.stringify(ev.map(e=>({type:e.kind,ts:e.ts,data:e.d}))))).rows.map(r=>r.verdict)),J(res.rows.map(r=>r.verdict)))
+  // evidence verifies, keeps no shell text, and a changed verdict is caught
+  const b=await A.bundle(res)
+  assert.equal((await A.verify(b))[0],true)
+  assert(!JSON.stringify(b.records).includes('history -c'))
+  const bad=structuredClone(b); bad.records[3].verdict='PASS'; assert.equal((await A.verify(bad))[0],false)
+  const cut=structuredClone(b); cut.records.pop(); assert.equal((await A.verify(cut))[0],false)
+  console.log('Passed agent-run (NOCA) import, intent and evidence checks')
+}

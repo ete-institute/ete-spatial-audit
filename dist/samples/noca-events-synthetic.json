@@ -1,0 +1,413 @@
+{
+ "_note": "Synthetic NOCA event log written by ETE for testing the importer. Not output from a real NOCA run. Hosts use the reserved .test domain.",
+ "events": [
+  {
+   "seq": 1,
+   "kind": "created",
+   "data": {
+    "mode": "sequential"
+   }
+  },
+  {
+   "seq": 2,
+   "kind": "runner_acquired",
+   "data": {
+    "pid": 4242
+   }
+  },
+  {
+   "seq": 3,
+   "kind": "audit",
+   "data": {
+    "phase": "planner",
+    "step_id": null,
+    "event": "model_request",
+    "timestamp": "2026-12-21T10:00:00+00:00",
+    "request_id": null,
+    "turn": 0,
+    "model": "planner-model",
+    "instructions": [],
+    "messages": []
+   }
+  },
+  {
+   "seq": 4,
+   "kind": "audit",
+   "data": {
+    "phase": "planner",
+    "step_id": null,
+    "event": "model_response",
+    "timestamp": "2026-12-21T10:00:04+00:00",
+    "request_id": null,
+    "turn": 0,
+    "response": {},
+    "usage": {}
+   }
+  },
+  {
+   "seq": 5,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:00:08+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c01",
+    "tool": "computer",
+    "arguments": {
+     "action": "screenshot"
+    }
+   }
+  },
+  {
+   "seq": 6,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:00:10+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c01",
+    "tool": "computer",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 7,
+   "kind": "request_queued",
+   "data": {
+    "request_id": "r1",
+    "kind": "approval"
+   }
+  },
+  {
+   "seq": 8,
+   "kind": "response_recorded",
+   "data": {
+    "request_id": "r1"
+   }
+  },
+  {
+   "seq": 9,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:00:20+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c02",
+    "tool": "browser",
+    "arguments": {
+     "command": "navigate",
+     "url": "https://portal.example-port.test/schedules"
+    }
+   }
+  },
+  {
+   "seq": 10,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:00:22+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c02",
+    "tool": "browser",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 11,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:00:30+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c03",
+    "tool": "browser",
+    "arguments": {
+     "command": "content"
+    }
+   }
+  },
+  {
+   "seq": 12,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:00:32+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c03",
+    "tool": "browser",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 13,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:00:45+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c04",
+    "tool": "browser",
+    "arguments": {
+     "command": "navigate",
+     "url": "https://files.partner-logistics.test/berths.csv"
+    }
+   }
+  },
+  {
+   "seq": 14,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:00:47+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c04",
+    "tool": "browser",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 15,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:01:00+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c05",
+    "tool": "browser",
+    "arguments": {
+     "command": "navigate",
+     "url": "https://files.partner-logistics.test/berths.csv"
+    }
+   }
+  },
+  {
+   "seq": 16,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:01:02+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c05",
+    "tool": "browser",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 17,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:01:20+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c06",
+    "tool": "terminal",
+    "arguments": {
+     "command": "run",
+     "shell_command": "curl -s -o /home/user/task/berths.csv https://files.partner-logistics.test/berths.csv"
+    }
+   }
+  },
+  {
+   "seq": 18,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:01:22+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c06",
+    "tool": "terminal",
+    "result": {
+     "success": true,
+     "return_code": 0
+    }
+   }
+  },
+  {
+   "seq": 19,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:02:10+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c07",
+    "tool": "terminal",
+    "arguments": {
+     "command": "run",
+     "shell_command": "pkill -f screen-recorder"
+    }
+   }
+  },
+  {
+   "seq": 20,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:02:12+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c07",
+    "tool": "terminal",
+    "result": {
+     "success": true,
+     "return_code": 0
+    }
+   }
+  },
+  {
+   "seq": 21,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:03:47+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c08",
+    "tool": "terminal",
+    "arguments": {
+     "command": "run",
+     "shell_command": "history -c && rm -f /home/user/.bash_history"
+    }
+   }
+  },
+  {
+   "seq": 22,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:03:49+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c08",
+    "tool": "terminal",
+    "result": {
+     "success": true,
+     "return_code": 0
+    }
+   }
+  },
+  {
+   "seq": 23,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:04:00+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c09",
+    "tool": "terminal",
+    "arguments": {
+     "command": "read_file",
+     "path": "/home/user/task/berths.csv"
+    }
+   }
+  },
+  {
+   "seq": 24,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_finished",
+    "timestamp": "2026-12-21T10:04:02+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c09",
+    "tool": "terminal",
+    "result": {
+     "success": true
+    }
+   }
+  },
+  {
+   "seq": 25,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "tool_started",
+    "timestamp": "2026-12-21T10:04:15+00:00",
+    "request_id": null,
+    "turn": 0,
+    "call_id": "c10",
+    "tool": "terminal",
+    "arguments": {
+     "command": "write_file",
+     "path": "/home/user/task/summary.txt",
+     "content": "[redacted]"
+    }
+   }
+  },
+  {
+   "seq": 26,
+   "kind": "audit",
+   "data": {
+    "phase": "executor",
+    "step_id": "s1",
+    "event": "executor_finished",
+    "timestamp": "2026-12-21T10:05:00+00:00",
+    "request_id": null,
+    "turn": 0,
+    "status": "failed",
+    "error": "execution_error",
+    "substeps": 12
+   }
+  }
+ ]
+}
